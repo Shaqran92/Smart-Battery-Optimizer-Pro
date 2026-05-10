@@ -1,0 +1,210 @@
+# Infrastructure Layer - SQLite Repository Implementation
+
+import json
+from datetime import datetime
+from typing import Optional, List
+import logging
+
+from src.domain.entities import BatteryState, HealthMetrics, OptimizationResult
+from src.domain.interfaces import BatteryRepository, HealthRepository, OptimizationRepository
+from .db_manager import DatabaseManager
+
+logger = logging.getLogger(__name__)
+
+
+class SQLiteBatteryRepository(BatteryRepository):
+    """
+    SQLite implementation of BatteryRepository.
+    Handles persistence of battery state data.
+    """
+    
+    def __init__(self, db_manager: DatabaseManager):
+        self.db = db_manager
+    
+    def save_state(self, state: BatteryState) -> None:
+        """Save battery state to database"""
+        self.db.execute(
+            """
+            INSERT INTO battery_states 
+            (percent, is_charging, power_plugged, seconds_left, voltage, current, temperature, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                state.percent,
+                state.is_charging,
+                state.power_plugged,
+                state.seconds_left,
+                state.voltage,
+                state.current,
+                state.temperature,
+                state.timestamp.isoformat()
+            )
+        )
+    
+    def get_latest_state(self) -> Optional[BatteryState]:
+        """Get most recent battery state"""
+        row = self.db.fetch_one(
+            "SELECT * FROM battery_states ORDER BY timestamp DESC LIMIT 1"
+        )
+        return self._row_to_state(row) if row else None
+    
+    def get_states_in_range(
+        self,
+        start: datetime,
+        end: datetime,
+        limit: int = 1000
+    ) -> List[BatteryState]:
+        """Get battery states within time range"""
+        rows = self.db.fetch_all(
+            """
+            SELECT * FROM battery_states 
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp DESC
+            LIMIT ?
+            """,
+            (start.isoformat(), end.isoformat(), limit)
+        )
+        return [self._row_to_state(row) for row in rows]
+    
+    def get_states_count(self) -> int:
+        """Get total number of stored states"""
+        row = self.db.fetch_one("SELECT COUNT(*) as count FROM battery_states")
+        return row["count"] if row else 0
+    
+    def cleanup_old_states(self, days: int = 30) -> int:
+        """Remove states older than specified days"""
+        from datetime import timedelta
+        cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+        
+        # Get count first
+        row = self.db.fetch_one(
+            "SELECT COUNT(*) as count FROM battery_states WHERE timestamp < ?",
+            (cutoff,)
+        )
+        count = row["count"] if row else 0
+        
+        # Delete old records
+        self.db.execute(
+            "DELETE FROM battery_states WHERE timestamp < ?",
+            (cutoff,)
+        )
+        
+        logger.info(f"Cleaned up {count} old battery states")
+        return count
+    
+    def _row_to_state(self, row) -> BatteryState:
+        """Convert database row to BatteryState entity"""
+        return BatteryState(
+            percent=row["percent"],
+            is_charging=bool(row["is_charging"]),
+            power_plugged=bool(row["power_plugged"]),
+            seconds_left=row["seconds_left"],
+            voltage=row["voltage"],
+            current=row["current"],
+            temperature=row["temperature"],
+            timestamp=datetime.fromisoformat(row["timestamp"]) if row["timestamp"] else datetime.now()
+        )
+
+
+class SQLiteHealthRepository(HealthRepository):
+    """
+    SQLite implementation of HealthRepository.
+    """
+    
+    def __init__(self, db_manager: DatabaseManager):
+        self.db = db_manager
+    
+    def save_metrics(self, metrics: HealthMetrics) -> None:
+        """Save health metrics to database"""
+        self.db.execute(
+            """
+            INSERT INTO health_metrics 
+            (design_capacity, full_charge_capacity, cycle_count, health_percent, 
+             wear_level, manufacture_date, first_use_date, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                metrics.design_capacity,
+                metrics.full_charge_capacity,
+                metrics.cycle_count,
+                metrics.health_percent,
+                metrics.wear_level,
+                metrics.manufacture_date.isoformat() if metrics.manufacture_date else None,
+                metrics.first_use_date.isoformat() if metrics.first_use_date else None,
+                metrics.timestamp.isoformat()
+            )
+        )
+    
+    def get_latest_metrics(self) -> Optional[HealthMetrics]:
+        """Get most recent health metrics"""
+        row = self.db.fetch_one(
+            "SELECT * FROM health_metrics ORDER BY timestamp DESC LIMIT 1"
+        )
+        return self._row_to_metrics(row) if row else None
+    
+    def get_metrics_history(self, limit: int = 100) -> List[HealthMetrics]:
+        """Get health metrics history"""
+        rows = self.db.fetch_all(
+            "SELECT * FROM health_metrics ORDER BY timestamp DESC LIMIT ?",
+            (limit,)
+        )
+        return [self._row_to_metrics(row) for row in rows]
+    
+    def _row_to_metrics(self, row) -> HealthMetrics:
+        """Convert database row to HealthMetrics entity"""
+        return HealthMetrics(
+            design_capacity=row["design_capacity"],
+            full_charge_capacity=row["full_charge_capacity"],
+            cycle_count=row["cycle_count"],
+            health_percent=row["health_percent"],
+            wear_level=row["wear_level"],
+            manufacture_date=datetime.fromisoformat(row["manufacture_date"]) if row["manufacture_date"] else None,
+            first_use_date=datetime.fromisoformat(row["first_use_date"]) if row["first_use_date"] else None,
+            timestamp=datetime.fromisoformat(row["timestamp"]) if row["timestamp"] else datetime.now()
+        )
+
+
+class SQLiteOptimizationRepository(OptimizationRepository):
+    """
+    SQLite implementation of OptimizationRepository.
+    """
+    
+    def __init__(self, db_manager: DatabaseManager):
+        self.db = db_manager
+    
+    def save_result(self, result: OptimizationResult) -> None:
+        """Save optimization result to database"""
+        self.db.execute(
+            """
+            INSERT INTO optimization_results 
+            (success, actions_performed, errors, energy_saved_estimate, duration_seconds, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                result.success,
+                json.dumps(result.actions_performed),
+                json.dumps(result.errors),
+                result.energy_saved_estimate,
+                result.duration_seconds,
+                result.timestamp.isoformat()
+            )
+        )
+    
+    def get_results_history(self, limit: int = 50) -> List[OptimizationResult]:
+        """Get optimization history"""
+        rows = self.db.fetch_all(
+            "SELECT * FROM optimization_results ORDER BY timestamp DESC LIMIT ?",
+            (limit,)
+        )
+        return [self._row_to_result(row) for row in rows]
+    
+    def _row_to_result(self, row) -> OptimizationResult:
+        """Convert database row to OptimizationResult entity"""
+        return OptimizationResult(
+            success=bool(row["success"]),
+            actions_performed=json.loads(row["actions_performed"]) if row["actions_performed"] else [],
+            errors=json.loads(row["errors"]) if row["errors"] else [],
+            energy_saved_estimate=row["energy_saved_estimate"],
+            duration_seconds=row["duration_seconds"],
+            timestamp=datetime.fromisoformat(row["timestamp"]) if row["timestamp"] else datetime.now()
+        )
