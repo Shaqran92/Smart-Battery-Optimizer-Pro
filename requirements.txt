@@ -1,0 +1,46 @@
+# Smart Battery Optimizer Pro - Industry Edition
+# Requirements for v4.0 (Lightweight & Optimized)
+
+# ================================
+# Core Dependencies
+# ================================
+PyQt6>=6.6.0,<7.0.0
+PyQt6-Charts>=6.6.0,<7.0.0
+psutil>=5.9.0,<6.0.0
+pycaw>=20181226,<20200101
+comtypes>=1.1.10,<2.0.0
+
+# ================================
+# Data & ML (Lightweight)
+# ================================
+numpy>=1.24.0,<2.0.0  # Reduced from 1.26
+# pandas excluded - using manual processing for low-spec
+# scikit-learn excluded - using simple statistical models
+# Use numpy only for numerical operations
+
+# ================================
+# Visualization (Lightweight)
+# ================================
+# matplotlib excluded - using PyQt6 drawing APIs instead
+# GPUtil excluded - using WMI queries instead
+
+# ================================
+# Utilities
+# ================================
+apscheduler>=3.10.0,<4.0.0
+plyer>=2.1.0,<3.0.0
+
+# ================================
+# Development
+# ================================
+pytest>=8.0.0
+pytest-cov>=4.1.0
+pytest-qt>=4.2.0
+black>=24.1.0
+mypy>=1.8.0
+ruff>=0.1.0
+
+# ================================
+# Build & Deployment
+# ================================
+pyinstaller>=6.3.0
