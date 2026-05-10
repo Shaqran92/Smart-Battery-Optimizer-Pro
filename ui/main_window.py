@@ -1,0 +1,1356 @@
+import sys
+import logging
+from PyQt6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget,
+    QSystemTrayIcon, QMenu, QMessageBox, QMenuBar, QStatusBar, QLabel, QFrame
+)
+from PyQt6.QtCore import QTimer, Qt, pyqtSignal, QThread
+from PyQt6.QtGui import QAction, QIcon, QFont
+import psutil
+
+from optimizer import BatteryOptimizer
+from battery_health import BatteryHealth
+from profiles import BatteryProfile
+from notifications import NotificationManager
+from scheduler import TaskScheduler
+from config import config
+from admin_utils import check_admin_for_feature
+
+from ui.dashboard_widget import DashboardWidget
+from ui.optimization_widget import OptimizationWidget
+from ui.battery_health_widget import BatteryHealthWidget
+from ui.profiles_widget import ProfilesWidget
+from ui.system_monitor import SystemMonitorUI
+from ui.settings_dialog import SettingsDialog
+from ui.custom_widgets import AnimatedButton, LoadingSpinner
+from ui.animations import FadeAnimation
+from ui.ai_insights_widget import AIInsightsWidget
+from ui.power_monitor_widget import PowerMonitorWidget
+from ui.battery_timeline_widget import BatteryTimelineWidget
+from ui.system_properties_dialog import SystemPropertiesDialog
+from ui.analytics_charts_widget import AnalyticsChartsWidget
+from ui.startup_manager_widget import StartupManagerWidget
+from ui.achievements_widget import AchievementsWidget
+from ui.notification_center_widget import NotificationCenterWidget
+from ui.reports_widget import ReportsWidget
+from ui.temperature_widget import TemperatureWidget
+from ui.power_plans_widget import PowerPlansWidget
+from ui.diagnostics_widget import DiagnosticsWidget
+
+logger = logging.getLogger(__name__)
+
+class OptimizerThread(QThread):
+    """Thread for running optimization"""
+    
+    def __init__(self, optimizer, options):
+        super().__init__()
+        self.optimizer = optimizer
+        self.options = options
+    
+    def run(self):
+        """Run optimization"""
+        try:
+            self.optimizer.run_full_optimization(self.options)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"Optimization thread error: {e}")
+            self.optimizer.error_occurred.emit(f"Optimization failed: {str(e)}")
+
+class ModernSidebar(QWidget):
+    """Modern sidebar navigation"""
+    
+    page_changed = pyqtSignal(int)
+    
+    # Theme colors
+    THEMES = {
+        "light": {
+            "bg": "white",
+            "border": "#e0e0e0",
+            "text": "#666666",
+            "hover": "#E3F2FD",
+            "active_bg": "#2196F3",
+            "active_text": "white",
+            "title": "#2196F3"
+        },
+        "dark": {
+            "bg": "#2d2d2d",
+            "border": "#3d3d3d",
+            "text": "#b0b0b0",
+            "hover": "#3d3d3d",
+            "active_bg": "#0d7377",
+            "active_text": "#14ffec",
+            "title": "#14ffec"
+        },
+        "intel_dark": {
+            "bg": "#0b1120",
+            "border": "#151e2d",
+            "text": "#64748b",
+            "hover": "rgba(0, 180, 216, 0.08)",
+            "active_bg": "rgba(0, 180, 216, 0.12)",
+            "active_text": "#00b4d8",
+            "active_border": "#00b4d8",
+            "title": "#e2e8f0",
+            "section": "#475569",
+        }
+    }
+    
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.current_index = 0
+        self.buttons = []
+        self.current_theme = "light"
+        self.title_label = None
+        self.init_ui()
+    
+    def init_ui(self):
+        """Initialize sleek sidebar UI"""
+        outer_layout = QVBoxLayout()
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.setSpacing(0)
+        
+        # ── Header ──────────────────────────────
+        header_widget = QWidget()
+        header_widget.setFixedHeight(60)
+        header_layout = QHBoxLayout()
+        header_layout.setContentsMargins(16, 12, 16, 12)
+        header_layout.setSpacing(10)
+        
+        logo = QLabel("⚡")
+        logo.setFont(QFont("Segoe UI Emoji", 18))
+        logo.setStyleSheet("background: transparent;")
+        header_layout.addWidget(logo)
+        
+        title_col = QVBoxLayout()
+        title_col.setSpacing(0)
+        self.title_label = QLabel("Battery Pro")
+        self.title_label.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
+        title_col.addWidget(self.title_label)
+        version_label = QLabel("v2.0")
+        version_label.setFont(QFont("Segoe UI", 8))
+        version_label.setStyleSheet("color: #475569; background: transparent;")
+        title_col.addWidget(version_label)
+        header_layout.addLayout(title_col)
+        header_layout.addStretch()
+        
+        header_widget.setLayout(header_layout)
+        outer_layout.addWidget(header_widget)
+        
+        # ── Separator ───────────────────────────
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setFixedHeight(1)
+        sep.setStyleSheet("background-color: #1e293b; border: none;")
+        outer_layout.addWidget(sep)
+        
+        # ── Scrollable navigation ───────────────
+        from PyQt6.QtWidgets import QScrollArea
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setStyleSheet("""
+            QScrollArea { border: none; background: transparent; }
+            QScrollBar:vertical {
+                border: none; background-color: transparent; width: 4px;
+                margin: 2px 1px; border-radius: 2px;
+            }
+            QScrollBar::handle:vertical {
+                background-color: #1e293b; min-height: 20px; border-radius: 2px;
+            }
+            QScrollBar::handle:vertical:hover { background-color: #00b4d8; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
+        """)
+        
+        nav_widget = QWidget()
+        nav_layout = QVBoxLayout()
+        nav_layout.setContentsMargins(0, 8, 0, 8)
+        nav_layout.setSpacing(1)
+        
+        # Navigation buttons - grouped sections
+        sections = [
+            ("MONITOR", [
+                ("\U0001F3E0", "Home", 0),
+                ("\U0001F4CA", "Power Monitor", 6),
+                ("\U0001F321\uFE0F", "Temperature", 13),
+            ]),
+            ("OPTIMIZE", [
+                ("\u26A1", "Optimize", 1),
+                ("\U0001F50C", "Power Plans", 14),
+                ("\U0001F6E1\uFE0F", "Startup Mgr", 9),
+            ]),
+            ("ANALYZE", [
+                ("\U0001F916", "AI Insights", 5),
+                ("\U0001F4C8", "Analytics", 8),
+                ("\U0001F50B", "Battery Health", 2),
+            ]),
+            ("MANAGE", [
+                ("\U0001F464", "Profiles", 3),
+                ("\U0001F4C5", "Scheduler", 4),
+                ("\u23F1\uFE0F", "Timeline", 7),
+                ("\U0001F4C4", "Reports", 12),
+            ]),
+            ("MORE", [
+                ("\U0001F3C6", "Achievements", 10),
+                ("\U0001F514", "Notifications", 11),
+                ("\U0001F527", "Diagnostics", 15),
+            ]),
+        ]
+
+        nav_items = []
+        
+        for i, (section_name, items) in enumerate(sections):
+            if i > 0:
+                # Spacer before section
+                nav_layout.addSpacing(6)
+            # Section label
+            section_label = QLabel(f"  {section_name}")
+            section_label.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
+            section_label.setFixedHeight(22)
+            section_label.setStyleSheet(
+                "color: #475569; background: transparent; padding-left: 16px;"
+                "letter-spacing: 1.5px;"
+            )
+            nav_layout.addWidget(section_label)
+            for icon, text, index in items:
+                nav_items.append((icon, text, index))
+                btn = self.create_nav_button(icon, text, index)
+                self.buttons.append(btn)
+                nav_layout.addWidget(btn)
+        
+        nav_layout.addStretch()
+        nav_widget.setLayout(nav_layout)
+        scroll.setWidget(nav_widget)
+        outer_layout.addWidget(scroll, 1)
+        
+        # ── Footer separator ────────────────────
+        sep2 = QFrame()
+        sep2.setFrameShape(QFrame.Shape.HLine)
+        sep2.setFixedHeight(1)
+        sep2.setStyleSheet("background-color: #1e293b; border: none;")
+        outer_layout.addWidget(sep2)
+        
+        # ── Settings button ─────────────────────
+        settings_btn = self.create_nav_button("\u2699\uFE0F", "Settings", -1)
+        outer_layout.addWidget(settings_btn)
+        outer_layout.addSpacing(8)
+        
+        self.setLayout(outer_layout)
+        self.setFixedWidth(210)
+        
+        # Apply theme
+        self.apply_theme("intel_dark")
+    
+    def create_nav_button(self, icon, text, index):
+        """Create compact navigation button"""
+        btn = QWidget()
+        btn.setObjectName("NavButton")
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setFixedHeight(36)
+        
+        layout = QHBoxLayout()
+        layout.setContentsMargins(18, 0, 14, 0)
+        layout.setSpacing(10)
+        
+        icon_label = QLabel(icon)
+        icon_label.setFont(QFont("Segoe UI Emoji", 13))
+        icon_label.setFixedWidth(20)
+        icon_label.setObjectName("NavIcon")
+        
+        text_label = QLabel(text)
+        text_label.setFont(QFont("Segoe UI", 10))
+        text_label.setObjectName("NavText")
+        
+        layout.addWidget(icon_label)
+        layout.addWidget(text_label)
+        layout.addStretch()
+        
+        btn.setLayout(layout)
+        btn.index = index
+        btn.icon_label = icon_label
+        btn.text_label = text_label
+        
+        def on_click(event):
+            if index >= 0:
+                self.set_active(index)
+            self.page_changed.emit(index)
+        
+        btn.mousePressEvent = on_click
+        return btn
+    
+    def set_active(self, index):
+        """Set active navigation item with Intel-style left border indicator"""
+        self.current_index = index
+        theme = self.THEMES[self.current_theme]
+        active_border = theme.get('active_border', theme['active_text'])
+        
+        for btn in self.buttons:
+            if getattr(btn, 'index', -99) == index:
+                # Active state with cyan left border
+                btn.setStyleSheet(f"""
+                    QWidget#NavButton {{
+                        background-color: {theme['active_bg']};
+                        border-left: 3px solid {active_border};
+                        border-radius: 0px;
+                    }}
+                    QLabel#NavIcon, QLabel#NavText {{
+                        color: {theme['active_text']};
+                        background: transparent;
+                    }}
+                """)
+            else:
+                # Inactive state
+                btn.setStyleSheet(f"""
+                    QWidget#NavButton {{
+                        background-color: transparent;
+                        border-left: 3px solid transparent;
+                        border-radius: 0px;
+                    }}
+                    QWidget#NavButton:hover {{
+                        background-color: {theme['hover']};
+                    }}
+                    QLabel#NavIcon, QLabel#NavText {{
+                        color: {theme['text']};
+                        background: transparent;
+                    }}
+                """)
+    
+    def apply_theme(self, theme_name):
+        """Apply theme to sidebar"""
+        if theme_name not in self.THEMES:
+            theme_name = "intel_dark"
+        
+        self.current_theme = theme_name
+        theme = self.THEMES[theme_name]
+        
+        self.setStyleSheet(f"""
+            ModernSidebar {{
+                background-color: {theme['bg']};
+                border-right: 1px solid {theme['border']};
+            }}
+        """)
+        
+        if self.title_label:
+            self.title_label.setStyleSheet(f"color: {theme['title']}; background: transparent;")
+        
+        self.set_active(self.current_index)
+
+class BatteryOptimizerMainWindow(QMainWindow):
+    """Modern main window with PyQt6"""
+    
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Smart Battery Optimizer Pro")
+        self.setGeometry(100, 100, 1400, 900)
+        
+        # Initialize components
+        self.optimizer = BatteryOptimizer()
+        self.battery_health = BatteryHealth()
+        self.profile_manager = BatteryProfile()
+        self.notification_manager = None  # Set after tray icon
+        self.scheduler = TaskScheduler()
+        
+        # Connect optimizer signals
+        self.optimizer.optimization_started.connect(self.on_optimization_started)
+        self.optimizer.optimization_progress.connect(self.on_optimization_progress)
+        self.optimizer.optimization_complete.connect(self.on_optimization_complete)
+        self.optimizer.error_occurred.connect(self.on_error)
+        
+        # Connect scheduler
+        self.scheduler.task_triggered.connect(self.on_scheduled_task)
+        
+        # State
+        self.last_battery_percent = None
+        self.system_monitor_window = None
+        self.optimization_thread = None
+        
+        # Cached ML predictors for faster AI insights
+        self._ml_predictor = None
+        self._score_calculator = None
+        
+        # Setup UI
+        self.init_ui()
+        self.init_menu_bar()
+        self.init_system_tray()
+        
+        self.setStyleSheet("""
+            QMainWindow {
+                background-color: #0b1120;
+            }
+            QStatusBar {
+                background-color: #0b1120;
+                border-top: 1px solid #1e293b;
+                color: #64748b;
+                font-family: 'Segoe UI';
+                font-size: 10px;
+                padding: 4px 12px;
+            }
+            QMenuBar {
+                background-color: #0b1120;
+                border-bottom: 1px solid #1e293b;
+                padding: 4px 8px;
+                font-family: 'Segoe UI';
+                font-size: 10px;
+                color: #e2e8f0;
+            }
+            QMenuBar::item {
+                background: transparent;
+                padding: 6px 14px;
+                border-radius: 6px;
+                color: #94a3b8;
+            }
+            QMenuBar::item:selected {
+                background-color: rgba(0, 180, 216, 0.1);
+                color: #00b4d8;
+            }
+            QMenu {
+                background-color: #151e2d;
+                border: 1px solid #1e293b;
+                border-radius: 8px;
+                padding: 6px;
+                font-family: 'Segoe UI';
+            }
+            QMenu::item {
+                padding: 8px 28px 8px 18px;
+                border-radius: 6px;
+                color: #e2e8f0;
+            }
+            QMenu::item:selected {
+                background-color: rgba(0, 180, 216, 0.12);
+                color: #00b4d8;
+            }
+            QMenu::separator {
+                height: 1px;
+                background-color: #1e293b;
+                margin: 4px 10px;
+            }
+            QToolTip {
+                background-color: #1c2539;
+                color: #e2e8f0;
+                border: 1px solid #1e293b;
+                border-radius: 6px;
+                padding: 6px 10px;
+                font-family: 'Segoe UI';
+                font-size: 10px;
+            }
+        """)
+        
+        # Start monitoring
+        self.start_monitoring()
+        
+        # Apply theme
+        self.apply_saved_theme()
+    
+    def init_ui(self):
+        """Initialize the main UI"""
+        central_widget = QWidget()
+        self.setCentralWidget(central_widget)
+        
+        main_layout = QHBoxLayout()
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+        
+        # Sidebar
+        self.sidebar = ModernSidebar()
+        self.sidebar.page_changed.connect(self.change_page)
+        main_layout.addWidget(self.sidebar)
+        
+        # Content area
+        content_widget = QWidget()
+        content_layout = QVBoxLayout()
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        
+        # Stacked widget for pages
+        self.stacked_widget = QStackedWidget()
+        
+        # Create pages
+        self.dashboard_widget = DashboardWidget()
+        self.dashboard_widget.optimize_clicked.connect(self.show_optimization_page)
+        self.dashboard_widget.system_monitor_clicked.connect(self.open_system_monitor)
+        self.dashboard_widget.settings_clicked.connect(self.open_settings)
+        self.dashboard_widget.report_clicked.connect(self.export_battery_report)
+        
+        self.optimization_widget = OptimizationWidget()
+        self.optimization_widget.optimize_requested.connect(self.start_optimization)
+        self.optimization_widget.stop_requested.connect(self.stop_optimization)
+        self.optimization_widget.individual_action.connect(self.handle_individual_action)
+        
+        self.battery_health_widget = BatteryHealthWidget(self.battery_health)
+        
+        self.profiles_widget = ProfilesWidget(self.profile_manager)
+        self.profiles_widget.profile_activated.connect(self.apply_profile)
+        
+        # Scheduler widget
+        from ui.scheduler_widget import SchedulerWidget
+        self.scheduler_widget = SchedulerWidget(self.scheduler)
+        
+        # AI Insights widget with ML predictor
+        self.ai_insights_widget = AIInsightsWidget()
+        self.ai_insights_widget.refresh_requested.connect(self.refresh_ai_insights)
+        
+        # Power Monitor widget
+        self.power_monitor_widget = PowerMonitorWidget()
+        
+        # Battery Timeline widget
+        self.battery_timeline_widget = BatteryTimelineWidget()
+        self.battery_timeline_widget.set_battery_health(self.battery_health)
+        
+        # New feature widgets
+        self.analytics_charts_widget = AnalyticsChartsWidget()
+        self.startup_manager_widget = StartupManagerWidget()
+        self.achievements_widget = AchievementsWidget()
+        self.notification_center_widget = NotificationCenterWidget()
+        self.reports_widget = ReportsWidget()
+        self.temperature_widget = TemperatureWidget()
+        self.power_plans_widget = PowerPlansWidget()
+        self.diagnostics_widget = DiagnosticsWidget()
+        
+        # Add pages (indices: 0=Dashboard, 1=Optimize, 2=Battery Health,
+        #   3=Profiles, 4=Scheduler, 5=AI Insights, 6=Power Monitor, 7=Timeline,
+        #   8=Analytics, 9=Startup Mgr, 10=Achievements, 11=Notifications,
+        #   12=Reports, 13=Temperature, 14=Power Plans, 15=Diagnostics)
+        self.stacked_widget.addWidget(self.dashboard_widget)       # 0
+        self.stacked_widget.addWidget(self.optimization_widget)    # 1
+        self.stacked_widget.addWidget(self.battery_health_widget)  # 2
+        self.stacked_widget.addWidget(self.profiles_widget)        # 3
+        self.stacked_widget.addWidget(self.scheduler_widget)       # 4
+        self.stacked_widget.addWidget(self.ai_insights_widget)     # 5
+        self.stacked_widget.addWidget(self.power_monitor_widget)   # 6
+        self.stacked_widget.addWidget(self.battery_timeline_widget) # 7
+        self.stacked_widget.addWidget(self.analytics_charts_widget) # 8
+        self.stacked_widget.addWidget(self.startup_manager_widget)  # 9
+        self.stacked_widget.addWidget(self.achievements_widget)     # 10
+        self.stacked_widget.addWidget(self.notification_center_widget) # 11
+        self.stacked_widget.addWidget(self.reports_widget)          # 12
+        self.stacked_widget.addWidget(self.temperature_widget)      # 13
+        self.stacked_widget.addWidget(self.power_plans_widget)      # 14
+        self.stacked_widget.addWidget(self.diagnostics_widget)      # 15
+        
+        content_layout.addWidget(self.stacked_widget)
+        content_widget.setLayout(content_layout)
+        
+        main_layout.addWidget(content_widget, 1)
+        
+        central_widget.setLayout(main_layout)
+        
+        # Status bar
+        self.status_bar = QStatusBar()
+        self.setStatusBar(self.status_bar)
+        self.status_bar.showMessage("Ready")
+        
+        # Set initial page
+        self.sidebar.set_active(0)
+    
+    def init_menu_bar(self):
+        """Initialize menu bar"""
+        menubar = self.menuBar()
+        
+        # File menu
+        file_menu = menubar.addMenu("File")
+        
+        settings_action = QAction("⚙️ Settings", self)
+        settings_action.triggered.connect(self.open_settings)
+        settings_action.setShortcut("Ctrl+,")
+        file_menu.addAction(settings_action)
+        
+        file_menu.addSeparator()
+        
+        exit_action = QAction("Exit", self)
+        exit_action.triggered.connect(self.close)
+        exit_action.setShortcut("Ctrl+Q")
+        file_menu.addAction(exit_action)
+        
+        # Tools menu
+        tools_menu = menubar.addMenu("Tools")
+        
+        monitor_action = QAction("🖥️ System Monitor", self)
+        monitor_action.triggered.connect(self.open_system_monitor)
+        monitor_action.setShortcut("Ctrl+M")
+        tools_menu.addAction(monitor_action)
+        
+        optimize_action = QAction("⚡ Quick Optimize", self)
+        optimize_action.triggered.connect(self.show_optimization_page)
+        optimize_action.setShortcut("Ctrl+O")
+        tools_menu.addAction(optimize_action)
+        
+        tools_menu.addSeparator()
+        
+        export_action = QAction("📊 Export Battery Report", self)
+        export_action.triggered.connect(self.export_battery_report)
+        tools_menu.addAction(export_action)
+        
+        # View menu
+        view_menu = menubar.addMenu("View")
+        
+        dashboard_action = QAction("📊 Dashboard", self)
+        dashboard_action.triggered.connect(lambda: self.change_page(0))
+        dashboard_action.setShortcut("Ctrl+1")
+        view_menu.addAction(dashboard_action)
+        
+        optimization_action = QAction("⚡ Optimization", self)
+        optimization_action.triggered.connect(lambda: self.change_page(1))
+        optimization_action.setShortcut("Ctrl+2")
+        view_menu.addAction(optimization_action)
+        
+        battery_action = QAction("🔋 Battery Health", self)
+        battery_action.triggered.connect(lambda: self.change_page(2))
+        battery_action.setShortcut("Ctrl+3")
+        view_menu.addAction(battery_action)
+        
+        profiles_action = QAction("⚙️ Profiles", self)
+        profiles_action.triggered.connect(lambda: self.change_page(3))
+        profiles_action.setShortcut("Ctrl+4")
+        view_menu.addAction(profiles_action)
+        
+        # Help menu
+        help_menu = menubar.addMenu("Help")
+        
+        about_action = QAction("About", self)
+        about_action.triggered.connect(self.show_about)
+        help_menu.addAction(about_action)
+        
+        docs_action = QAction("Documentation", self)
+        help_menu.addAction(docs_action)
+        
+        help_menu.addSeparator()
+        
+        check_updates_action = QAction("Check for Updates", self)
+        help_menu.addAction(check_updates_action)
+        
+        # Properties menu
+        properties_menu = menubar.addMenu("Properties")
+        
+        system_info_action = QAction("🖥️ System Information", self)
+        system_info_action.triggered.connect(self.show_system_properties)
+        system_info_action.setShortcut("Ctrl+I")
+        properties_menu.addAction(system_info_action)
+    
+    def init_system_tray(self):
+        """Initialize system tray"""
+        self.tray_icon = QSystemTrayIcon(self)
+        
+        # Try to set icon
+        try:
+            self.tray_icon.setIcon(self.style().standardIcon(self.style().StandardPixmap.SP_ComputerIcon))
+        except:
+            pass
+        
+        # Tray menu
+        tray_menu = QMenu()
+        
+        show_action = QAction("Show", self)
+        show_action.triggered.connect(self.show_window)
+        tray_menu.addAction(show_action)
+        
+        optimize_action = QAction("⚡ Optimize Now", self)
+        optimize_action.triggered.connect(self.show_optimization_page)
+        tray_menu.addAction(optimize_action)
+        
+        tray_menu.addSeparator()
+        
+        # Battery status in tray
+        self.tray_battery_action = QAction("Battery: --", self)
+        self.tray_battery_action.setEnabled(False)
+        tray_menu.addAction(self.tray_battery_action)
+        
+        tray_menu.addSeparator()
+        
+        exit_action = QAction("Exit", self)
+        exit_action.triggered.connect(self.close_application)
+        tray_menu.addAction(exit_action)
+        
+        self.tray_icon.setContextMenu(tray_menu)
+        self.tray_icon.show()
+        
+        # Initialize notification manager
+        self.notification_manager = NotificationManager(self.tray_icon)
+        
+        # Tray icon click
+        self.tray_icon.activated.connect(self.on_tray_activated)
+    
+    def start_monitoring(self):
+        """Start monitoring timers"""
+        # Battery monitoring
+        self.battery_timer = QTimer()
+        self.battery_timer.timeout.connect(self.monitor_battery)
+        self.battery_timer.start(5000)  # Every 5 seconds
+        
+        # Initial update
+        self.monitor_battery()
+    
+    def monitor_battery(self):
+        """Monitor battery status"""
+        try:
+            battery = psutil.sensors_battery()
+            if not battery:
+                return
+            
+            percent = battery.percent
+            is_charging = battery.power_plugged
+            
+            # Update tray
+            status = "⚡ Charging" if is_charging else "🔋 Battery"
+            self.tray_battery_action.setText(f"{status}: {percent}%")
+            
+            # Check for notifications
+            if self.notification_manager and config.get("ui", "show_notifications", default=True):
+                # Low battery
+                if not is_charging and percent <= config.get("battery", "low_threshold", default=20):
+                    if self.last_battery_percent is None or self.last_battery_percent > 20:
+                        self.notification_manager.notify_low_battery(percent)
+                
+                # Full battery
+                if is_charging and percent >= 100:
+                    if self.last_battery_percent is None or self.last_battery_percent < 100:
+                        self.notification_manager.notify_full_battery()
+            
+            self.last_battery_percent = percent
+            
+            # Record state
+            self.battery_health.record_battery_state()
+            
+        except Exception as e:
+            logger.error(f"Failed to monitor battery: {e}")
+    
+    def change_page(self, index):
+        """Change page with smart resource management"""
+        if index == -1:  # Settings
+            self.open_settings()
+            return
+        
+        if 0 <= index < self.stacked_widget.count():
+            # Pause updates on all widgets to save resources
+            self._pause_widget_updates()
+            
+            # Switch to new page
+            self.stacked_widget.setCurrentIndex(index)
+            self.sidebar.set_active(index)
+            
+            # Resume updates only on the active widget
+            self._resume_active_widget(index)
+    
+    def _pause_widget_updates(self):
+        """Pause updates on all widgets for performance"""
+        # Pause dashboard timer
+        if hasattr(self, 'dashboard_widget') and hasattr(self.dashboard_widget, 'update_timer'):
+            if self.dashboard_widget.update_timer.isActive():
+                self.dashboard_widget.update_timer.stop()
+        
+        # Pause battery health timer
+        if hasattr(self, 'battery_health_widget') and hasattr(self.battery_health_widget, 'update_timer'):
+            if self.battery_health_widget.update_timer.isActive():
+                self.battery_health_widget.update_timer.stop()
+        
+        # Pause power monitor updates
+        if hasattr(self, 'power_monitor_widget'):
+            self.power_monitor_widget.stop_updates()
+
+        # Pause analytics charts updates
+        if hasattr(self, 'analytics_charts_widget'):
+            self.analytics_charts_widget.stop_updates()
+
+        # Pause temperature updates
+        if hasattr(self, 'temperature_widget'):
+            self.temperature_widget.stop_updates()
+    
+    def _resume_active_widget(self, index):
+        """Resume updates on the active widget"""
+        if index == 0 and hasattr(self, 'dashboard_widget'):
+            if hasattr(self.dashboard_widget, 'update_timer'):
+                self.dashboard_widget.update_timer.start(2000)
+                if hasattr(self.dashboard_widget, 'update_dashboard'):
+                    self.dashboard_widget.update_dashboard()
+        elif index == 2 and hasattr(self, 'battery_health_widget'):
+            if hasattr(self.battery_health_widget, 'update_timer'):
+                self.battery_health_widget.update_timer.start(10000)
+        elif index == 5 and hasattr(self, 'ai_insights_widget'):
+            if hasattr(self.ai_insights_widget, 'refresh_timer'):
+                self.ai_insights_widget.refresh_timer.start(60000)
+            self.refresh_ai_insights()
+        elif index == 6 and hasattr(self, 'power_monitor_widget'):
+            self.power_monitor_widget.start_updates()
+            self.power_monitor_widget.refresh_processes()
+        elif index == 8 and hasattr(self, 'analytics_charts_widget'):
+            self.analytics_charts_widget.start_updates()
+        elif index == 13 and hasattr(self, 'temperature_widget'):
+            self.temperature_widget.start_updates()
+    
+    def show_optimization_page(self):
+        """Show optimization page"""
+        self.change_page(1)
+    
+    def refresh_ai_insights(self):
+        """Refresh AI insights with ML predictions using real battery data"""
+        try:
+            from src.infrastructure.ml.health_predictor import SimpleMLPredictor, EnergyScoreCalculator
+            from src.domain.entities import BatteryState, HealthMetrics
+            from analytics_ml import get_ml_analytics
+            from datetime import datetime
+            
+            self.status_bar.showMessage("Loading AI insights...", 0)
+            
+            # Get current battery state
+            battery = psutil.sensors_battery()
+            if not battery:
+                self.status_bar.showMessage("No battery detected", 3000)
+                return
+            
+            # Use cached predictor and calculator for faster loading
+            if self._ml_predictor is None:
+                self._ml_predictor = SimpleMLPredictor()
+            if self._score_calculator is None:
+                self._score_calculator = EnergyScoreCalculator()
+            
+            predictor = self._ml_predictor
+            score_calc = self._score_calculator
+            ml_analytics = get_ml_analytics()
+            
+            # Get real health metrics from battery_health (uses caching internally)
+            metrics = self.battery_health.get_health_metrics()
+            if not metrics:
+                self.status_bar.showMessage("Failed to get battery metrics", 3000)
+                return
+                
+            health_percent = metrics.get('health_percent', 100)
+            cycle_count = metrics.get('cycle_count', 0)
+            temperature = metrics.get('temperature', 30)
+            charge_rate = metrics.get('charge_rate', 0)
+            discharge_rate = metrics.get('discharge_rate', 0)
+            
+            # Pre-seed ML analytics with simulated data on first load
+            # so trend, heatmap and accuracy cards show data immediately
+            ml_analytics.seed_initial_data(
+                battery_percent=battery.percent,
+                discharge_rate=discharge_rate if discharge_rate else 8,
+                temperature=temperature if temperature else 30,
+                is_charging=bool(battery.power_plugged),
+                cpu_percent=psutil.cpu_percent()
+            )
+            
+            # Feed data sample to ML analytics engine
+            ml_analytics.add_sample({
+                "battery_percent": battery.percent,
+                "cpu_percent": psutil.cpu_percent(),
+                "discharge_rate": discharge_rate if discharge_rate else 0,
+                "is_charging": battery.power_plugged,
+                "temperature": temperature if temperature else 30,
+                "apps": []
+            })
+            
+            # Calculate real usage pattern from current state
+            if battery.power_plugged:
+                estimated_cycles_per_day = 1.0
+            else:
+                if discharge_rate > 15:
+                    estimated_cycles_per_day = 2.0
+                elif discharge_rate > 10:
+                    estimated_cycles_per_day = 1.5
+                else:
+                    estimated_cycles_per_day = 1.0
+            
+            usage_pattern = {
+                "avg_charge_level": battery.percent,
+                "charge_cycles_per_day": estimated_cycles_per_day,
+                "avg_temperature": temperature if temperature else 30
+            }
+            
+            # Run health prediction with real data
+            prediction = predictor.predict_health_degradation(health_percent, cycle_count, usage_pattern)
+            
+            # Create battery state for anomaly detection
+            current_state = BatteryState(
+                percent=int(battery.percent),
+                is_charging=battery.power_plugged and battery.percent < 100,
+                power_plugged=battery.power_plugged,
+                seconds_left=battery.secsleft if battery.secsleft > 0 else None,
+                timestamp=datetime.now()
+            )
+            current_state.temperature = temperature
+            
+            # Detect anomalies from health predictor
+            anomaly = predictor.detect_anomaly(current_state)
+            anomalies = [anomaly] if anomaly else []
+            
+            # Also run enhanced anomaly detection from ML analytics
+            anomaly_report = ml_analytics.detect_anomalies({
+                "discharge_rate": discharge_rate if discharge_rate else 0,
+                "temperature": temperature if temperature else 30,
+                "battery_percent": battery.percent,
+                "cpu_percent": psutil.cpu_percent()
+            })
+            if anomaly_report.is_anomaly:
+                anomalies.extend(anomaly_report.anomalies)
+            
+            # Calculate energy score with real metrics
+            health_metrics = HealthMetrics(
+                design_capacity=metrics.get('design_capacity', 50000),
+                full_charge_capacity=metrics.get('full_charge_capacity', 45000),
+                cycle_count=cycle_count,
+                health_percent=health_percent,
+                wear_level=metrics.get('wear_level', 0),
+                temperature=temperature if temperature else 30
+            )
+            
+            # Calculate real usage stats
+            estimated_deep_discharges = int(metrics.get('wear_level', 0) / 5)
+            estimated_overcharges = int(cycle_count * 0.1)
+            idle_drain = max(0.3, discharge_rate * 0.05) if discharge_rate else 0.5
+            
+            usage_stats = {
+                "avg_charge_level": battery.percent,
+                "avg_temperature": temperature if temperature else 30,
+                "deep_discharges": estimated_deep_discharges,
+                "overcharges": min(10, estimated_overcharges),
+                "avg_discharge_rate": discharge_rate if discharge_rate else 8,
+                "idle_drain_rate": idle_drain
+            }
+            
+            score = score_calc.calculate_score(health_metrics, usage_stats)
+            
+            # === Update all AI Insights cards ===
+            
+            # 1. Health prediction
+            self.ai_insights_widget.update_prediction(prediction)
+            
+            # 2. Energy score
+            self.ai_insights_widget.update_score(score)
+            
+            # 3. Anomalies
+            self.ai_insights_widget.update_anomalies(anomalies)
+            
+            # 4. Battery trend sparkline
+            battery_values = [s["battery_percent"] for s in list(ml_analytics._history)[-50:]] if ml_analytics._history else [battery.percent]
+            trend_pred = ml_analytics.predict_battery_trend(hours_ahead=1)
+            self.ai_insights_widget.update_trend(battery_values, trend_pred)
+            
+            # 5. Usage heatmap
+            heatmap = ml_analytics.get_usage_heatmap()
+            self.ai_insights_widget.update_heatmap(heatmap)
+            
+            # 6. Prediction accuracy
+            accuracy = ml_analytics.get_prediction_accuracy()
+            self.ai_insights_widget.update_accuracy(accuracy)
+            
+            # 7. Power hungry apps (from process list)
+            try:
+                import psutil as ps
+                procs = []
+                for proc in ps.process_iter(['name', 'cpu_percent']):
+                    try:
+                        info = proc.info
+                        if info['cpu_percent'] and info['cpu_percent'] > 0.5:
+                            procs.append({
+                                "name": info['name'] or "Unknown",
+                                "cpu_percent": info['cpu_percent']
+                            })
+                    except (ps.NoSuchProcess, ps.AccessDenied):
+                        pass
+                procs.sort(key=lambda x: x['cpu_percent'], reverse=True)
+                self.ai_insights_widget.update_power_apps(procs[:5])
+            except Exception:
+                pass
+            
+            # 8. Update dashboard AI badge and smart tip
+            try:
+                self.dashboard_widget.update_ai_badge(score['grade'], score['score'])
+                self.dashboard_widget.update_smart_tip(ml_analytics.get_smart_tip())
+                
+                # ML predicted remaining time
+                life_pred = ml_analytics.predict_battery_life(
+                    battery.percent, discharge_rate if discharge_rate else 8
+                )
+                if life_pred.get("hours_remaining"):
+                    hrs = life_pred["hours_remaining"]
+                    h = int(hrs)
+                    m = int((hrs - h) * 60)
+                    self.dashboard_widget.update_ml_time(f"{h}h {m}m remaining")
+                elif battery.power_plugged:
+                    self.dashboard_widget.update_ml_time("Plugged In")
+            except Exception as e:
+                logger.debug(f"Dashboard AI update: {e}")
+            
+            self.status_bar.showMessage(f"AI insights refreshed - Score: {score['grade']} ({score['score']}%)", 3000)
+            
+        except Exception as e:
+            logger.error(f"Failed to refresh AI insights: {e}")
+            import traceback
+            traceback.print_exc()
+            self.status_bar.showMessage(f"AI refresh error: {str(e)[:50]}", 5000)
+    
+    def start_optimization(self, options):
+        """Start optimization"""
+        if not check_admin_for_feature("Optimization", self):
+            return
+        
+        # Create and start thread
+        self.optimization_thread = OptimizerThread(self.optimizer, options)
+        self.optimization_thread.start()
+    
+    def stop_optimization(self):
+        """Stop optimization"""
+        self.optimizer.stop_optimization()
+    
+    def on_optimization_started(self):
+        """Handle optimization started"""
+        self.status_bar.showMessage("Optimization in progress...")
+        self.optimization_widget.on_optimization_started()
+    
+    def on_optimization_progress(self, message, progress):
+        """Handle optimization progress"""
+        self.status_bar.showMessage(f"Optimizing: {message}")
+        self.optimization_widget.on_optimization_progress(message, progress)
+    
+    def on_optimization_complete(self, results):
+        """Handle optimization complete"""
+        self.status_bar.showMessage("Optimization complete!", 5000)
+        self.optimization_widget.on_optimization_complete(results)
+        
+        # Notification
+        if self.notification_manager:
+            self.notification_manager.notify_optimization_complete(results)
+    
+    def on_error(self, error_message):
+        """Handle error"""
+        logger.error(error_message)
+        QMessageBox.warning(self, "Error", error_message)
+        self.status_bar.showMessage("Error occurred", 5000)
+    
+    def handle_individual_action(self, action):
+        """Handle individual optimization action"""
+        if action == "brightness":
+            self.adjust_brightness()
+        elif action == "volume":
+            self.adjust_volume()
+        elif action == "memory":
+            self.optimize_memory()
+        elif action == "temp":
+            self.clear_temp_files()
+        elif action == "startup":
+            self.manage_startup()
+        elif action == "kill_apps":
+            self.kill_background_apps()
+        elif action == "cpu_throttle":
+            self.configure_cpu_throttling()
+        elif action == "network":
+            self.optimize_network()
+    
+    def adjust_brightness(self):
+        """Adjust brightness"""
+        from PyQt6.QtWidgets import QInputDialog
+        
+        value, ok = QInputDialog.getInt(
+            self, "Adjust Brightness", 
+            "Enter brightness level (10-100):", 
+            50, 10, 100
+        )
+        
+        if ok and check_admin_for_feature("Brightness adjustment", self):
+            self.optimizer.reduce_screen_brightness(value)
+            QMessageBox.information(self, "Success", f"Brightness set to {value}%")
+    
+    def adjust_volume(self):
+        """Adjust volume"""
+        from PyQt6.QtWidgets import QInputDialog
+        
+        value, ok = QInputDialog.getInt(
+            self, "Adjust Volume",
+            "Enter volume level (0-100):",
+            50, 0, 100
+        )
+        
+        if ok:
+            self.optimizer.set_volume_level(value)
+            QMessageBox.information(self, "Success", f"Volume set to {value}%")
+    
+    def optimize_memory(self):
+        """Optimize memory"""
+        self.optimizer.optimize_memory()
+        QMessageBox.information(self, "Success", "Memory optimization complete!")
+    
+    def clear_temp_files(self):
+        """Clear temp files"""
+        if check_admin_for_feature("Temp file cleanup", self):
+            count, size = self.optimizer.clear_temp_files()
+            QMessageBox.information(
+                self, "Success",
+                f"Deleted {count} files, freed {size/(1024*1024):.2f} MB"
+            )
+    
+    def manage_startup(self):
+        """Manage startup items"""
+        if check_admin_for_feature("Startup management", self):
+            reply = QMessageBox.question(
+                self, "Manage Startup",
+                "This will disable non-essential startup items. Continue?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+            
+            if reply == QMessageBox.StandardButton.Yes:
+                count = self.optimizer.disable_startup_items()
+                QMessageBox.information(self, "Success", f"Disabled {count} startup items")
+    
+    def kill_background_apps(self):
+        """Kill background apps"""
+        if check_admin_for_feature("Process termination", self):
+            reply = QMessageBox.question(
+                self, "Kill Background Apps",
+                "This will terminate background applications. Continue?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+            
+            if reply == QMessageBox.StandardButton.Yes:
+                count = self.optimizer.kill_background_apps()
+                QMessageBox.information(self, "Success", f"Terminated {count} processes")
+    
+    def configure_cpu_throttling(self):
+        """Configure CPU throttling for power saving"""
+        from PyQt6.QtWidgets import QInputDialog
+        
+        value, ok = QInputDialog.getInt(
+            self, "CPU Throttling",
+            "Enter maximum CPU usage percentage (30-100):",
+            80, 30, 100
+        )
+        
+        if ok and check_admin_for_feature("CPU Throttling", self):
+            try:
+                import subprocess
+                CREATE_NO_WINDOW = 0x08000000
+                # Set processor power management to limit max processor state
+                subprocess.run([
+                    "powercfg", "/setdcvalueindex", "SCHEME_CURRENT",
+                    "54533251-82be-4824-96c1-47b60b740d00",
+                    "bc5038f7-23e0-4960-96da-33abaf5935ec",
+                    str(value)
+                ], check=True, timeout=10, creationflags=CREATE_NO_WINDOW)
+                subprocess.run(["powercfg", "/setactive", "SCHEME_CURRENT"], check=True, timeout=5, creationflags=CREATE_NO_WINDOW)
+                
+                QMessageBox.information(
+                    self, "Success",
+                    f"CPU maximum usage limited to {value}%\n"
+                    "This will help preserve battery life."
+                )
+            except Exception as e:
+                logger.error(f"Failed to configure CPU throttling: {e}")
+                QMessageBox.warning(self, "Error", f"Failed to configure CPU throttling: {str(e)}")
+    
+    def optimize_network(self):
+        """Optimize network settings for battery saving"""
+        reply = QMessageBox.question(
+            self, "Network Optimization",
+            "This will optimize network settings for battery saving:\n\n"
+            "• Disable network discovery\n"
+            "• Reduce WiFi power consumption\n\n"
+            "Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        
+        if reply == QMessageBox.StandardButton.Yes:
+            if check_admin_for_feature("Network Optimization", self):
+                try:
+                    import subprocess
+                    CREATE_NO_WINDOW = 0x08000000
+                    # Set WiFi power saving mode
+                    subprocess.run([
+                        "powercfg", "/setdcvalueindex", "SCHEME_CURRENT",
+                        "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1",
+                        "12bbebe6-58d6-4636-95bb-3217ef867c1a",
+                        "3"  # Maximum Power Saving
+                    ], capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
+                    subprocess.run(["powercfg", "/setactive", "SCHEME_CURRENT"], timeout=5, creationflags=CREATE_NO_WINDOW)
+                    
+                    QMessageBox.information(
+                        self, "Success",
+                        "Network power optimization applied!\n"
+                        "WiFi adapter set to maximum power saving mode."
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to optimize network: {e}")
+                    QMessageBox.warning(self, "Error", f"Failed to optimize network: {str(e)}")
+    
+    def apply_profile(self, profile_id):
+        """Apply battery profile"""
+        if self.optimizer.apply_profile(profile_id):
+            profile = self.profile_manager.get_profile(profile_id)
+            QMessageBox.information(
+                self, "Profile Applied",
+                f"Successfully applied '{profile['name']}' profile!"
+            )
+            self.status_bar.showMessage(f"Profile: {profile['name']}", 5000)
+        else:
+            QMessageBox.warning(self, "Error", "Failed to apply profile")
+    
+    def on_scheduled_task(self, task_name, task_data):
+        """Handle scheduled task"""
+        logger.info(f"Executing scheduled task: {task_name}")
+        
+        if task_data["type"] == "optimize":
+            self.show_optimization_page()
+        elif task_data["type"] == "profile":
+            profile = task_data["options"].get("profile")
+            if profile:
+                self.apply_profile(profile)
+    
+    def open_system_monitor(self):
+        """Open system monitor"""
+        if self.system_monitor_window is None or not self.system_monitor_window.isVisible():
+            self.system_monitor_window = SystemMonitorUI()
+        
+        self.system_monitor_window.show()
+        self.system_monitor_window.raise_()
+        self.system_monitor_window.activateWindow()
+    
+    def open_settings(self):
+        """Open settings dialog"""
+        dialog = SettingsDialog(self)
+        dialog.theme_changed.connect(self.on_theme_changed)
+        dialog.settings_changed.connect(self.on_settings_changed)
+        dialog.exec()
+    
+    def on_theme_changed(self, theme):
+        """Handle theme change"""
+        from themes.theme_manager import ThemeManager
+        theme_manager = ThemeManager()
+        
+        from PyQt6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app:
+            theme_manager.apply_theme(app, theme)
+        
+        # Also update sidebar theme
+        self.sidebar.apply_theme(theme)
+    
+    def on_settings_changed(self):
+        """Handle settings change"""
+        logger.info("Settings changed, reloading...")
+        # Reload settings
+        self.optimizer.low_battery_threshold = config.get("battery", "low_threshold", default=20)
+        self.optimizer.high_battery_threshold = config.get("battery", "high_threshold", default=80)
+    
+    def apply_saved_theme(self):
+        """Apply saved theme - always force dark theme"""
+        from themes.theme_manager import ThemeManager
+        # Always use intel_dark regardless of saved config
+        theme = "intel_dark"
+        theme_manager = ThemeManager()
+        
+        from PyQt6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app:
+            theme_manager.apply_theme(app, theme)
+        
+        # Also update sidebar theme
+        self.sidebar.apply_theme(theme)
+        
+        # Force dark title bar on this window
+        theme_manager.force_dark_title_bar(self)
+    
+    def export_battery_report(self):
+        """Export battery report"""
+        from PyQt6.QtWidgets import QFileDialog
+        
+        filepath, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export Battery Report",
+            "battery_report.json",
+            "JSON Files (*.json)"
+        )
+        
+        if filepath:
+            if self.battery_health.export_report(filepath):
+                QMessageBox.information(self, "Success", f"Report exported to {filepath}")
+            else:
+                QMessageBox.warning(self, "Error", "Failed to export report")
+    
+    def show_about(self):
+        """Show about dialog"""
+        about_text = """
+        <div style='text-align: center;'>
+        <h1>🔋 Smart Battery Optimizer Pro</h1>
+        <h3>Version 2.0 - PyQt6 Edition</h3>
+        
+        <p>An advanced battery optimization and system monitoring tool for Windows.</p>
+        
+        <h3>✨ Features</h3>
+        <ul style='text-align: left;'>
+            <li>🔋 Real-time battery monitoring and health tracking</li>
+            <li>⚡ Intelligent power optimization</li>
+            <li>📊 Advanced system resource monitoring</li>
+            <li>⚙️ Customizable power profiles</li>
+            <li>📈 Beautiful real-time charts</li>
+            <li>🎨 Modern UI with dark/light themes</li>
+            <li>🔔 Smart notifications</li>
+            <li>⏰ Task scheduling</li>
+        </ul>
+        
+        <p style='margin-top: 20px;'>
+        <b>© 2024 Smart Battery Optimizer Pro</b><br>
+        Built with PyQt6 and Python
+        </p>
+        </div>
+        """
+        
+        msg = QMessageBox(self)
+        msg.setWindowTitle("About")
+        msg.setTextFormat(Qt.TextFormat.RichText)
+        msg.setText(about_text)
+        msg.setIcon(QMessageBox.Icon.Information)
+        msg.exec()
+    
+    def show_window(self):
+        """Show main window"""
+        self.show()
+        self.raise_()
+        self.activateWindow()
+    
+    def on_tray_activated(self, reason):
+        """Handle tray icon activation"""
+        if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            if self.isVisible():
+                self.hide()
+            else:
+                self.show_window()
+    
+    def closeEvent(self, event):
+        """Handle close event"""
+        if config.get("ui", "minimize_to_tray", default=True):
+            event.ignore()
+            self.hide()
+            if self.notification_manager:
+                self.notification_manager.send_notification(
+                    "Battery Optimizer",
+                    "Application minimized to system tray"
+                )
+        else:
+            self.close_application()
+    
+    def close_application(self):
+        """Close application"""
+        reply = QMessageBox.question(
+            self, "Confirm Exit",
+            "Are you sure you want to exit?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        
+        if reply == QMessageBox.StandardButton.Yes:
+            # Stop timers
+            if hasattr(self, 'battery_timer'):
+                self.battery_timer.stop()
+            
+            # Stop scheduler
+            if hasattr(self, 'scheduler'):
+                self.scheduler.stop()
+            
+            # Close system monitor
+            if self.system_monitor_window:
+                self.system_monitor_window.close()
+            
+            # Exit
+            from PyQt6.QtWidgets import QApplication
+            QApplication.quit()
+    
+    def show_system_properties(self):
+        """Show system properties dialog"""
+        dialog = SystemPropertiesDialog(self)
+        dialog.exec()
