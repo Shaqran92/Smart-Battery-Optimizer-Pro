@@ -1,0 +1,53 @@
+# Docker Compose for local development
+
+version: "3.9"
+
+services:
+  # ================================
+  # Main API Service
+  # ================================
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: battery-optimizer-api
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=development
+      - LOG_LEVEL=DEBUG
+    volumes:
+      - ../src:/app/src:ro # Mount source for development
+      - battery_data:/app/data
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+  # ================================
+  # Redis Cache (Optional)
+  # ================================
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: battery-optimizer-redis
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data
+  #   restart: unless-stopped
+
+  # ================================
+  # Prometheus Monitoring (Optional)
+  # ================================
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   container_name: battery-optimizer-prometheus
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  #   restart: unless-stopped
+
+volumes:
+  battery_data: # redis_data:
