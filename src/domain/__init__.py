@@ -5,21 +5,21 @@ from .entities import (
     HealthMetrics,
     HealthCondition,
     OptimizationResult,
-    EnergyScore
+    EnergyScore,
 )
 from .interfaces import (
     BatteryRepository,
     HealthRepository,
     OptimizationRepository,
     MLPredictor,
-    NotificationGateway
+    NotificationGateway,
 )
 
 __all__ = [
     # Entities
     "BatteryState",
     "BatteryStatus",
-    "HealthMetrics", 
+    "HealthMetrics",
     "HealthCondition",
     "OptimizationResult",
     "EnergyScore",
@@ -28,5 +28,5 @@ __all__ = [
     "HealthRepository",
     "OptimizationRepository",
     "MLPredictor",
-    "NotificationGateway"
+    "NotificationGateway",
 ]

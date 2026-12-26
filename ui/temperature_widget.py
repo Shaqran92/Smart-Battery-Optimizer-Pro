@@ -202,7 +202,7 @@ class TemperatureWidget(QWidget):
         self.time_labels = deque(maxlen=200)
         self.current_temp = 0
         self.init_ui()
-        self.start_updates()
+
 
     def init_ui(self):
         scroll = QScrollArea()
@@ -337,15 +337,16 @@ class TemperatureWidget(QWidget):
                         return readings[0].current
         except Exception:
             pass
-        try:
-            cpu = psutil.cpu_percent()
-            return 35 + (cpu / 100) * 50
-        except Exception:
-            return 40
+        return None
 
     def _update_data(self):
         try:
             temp = self._get_cpu_temp()
+            self.gauge.setVisible(temp is not None)
+            if temp is None:
+                self.temp_stats["current"].setText("N/A")
+                self.tips_label.setText("Temperature sensor unavailable")
+                return
             self.current_temp = temp
             self.temp_history.append(temp)
             self.time_labels.append(datetime.now().strftime("%H:%M"))

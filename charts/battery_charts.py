@@ -61,10 +61,9 @@ class BatteryHistoryChart(QWidget):
     def update_chart(self, history_data):
         """Update chart with battery history"""
         try:
+            self.series.clear()
             if not history_data:
                 return
-            
-            self.series.clear()
             
             for record in history_data:
                 timestamp = record.get("timestamp")

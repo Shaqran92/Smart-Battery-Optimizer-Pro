@@ -215,12 +215,15 @@ class SettingsDialog(QDialog):
         ui_layout.addRow(title)
         
         self.start_minimized_toggle = ToggleSwitch()
+        self.start_minimized_toggle.setAccessibleName("Start minimized")
         ui_layout.addRow("Start Minimized:", self.start_minimized_toggle)
         
         self.minimize_to_tray_toggle = ToggleSwitch()
+        self.minimize_to_tray_toggle.setAccessibleName("Minimize to tray")
         ui_layout.addRow("Minimize to Tray:", self.minimize_to_tray_toggle)
         
         self.show_notifications_toggle = ToggleSwitch()
+        self.show_notifications_toggle.setAccessibleName("Show notifications")
         ui_layout.addRow("Show Notifications:", self.show_notifications_toggle)
         
         self.refresh_interval_spin = QSpinBox()
@@ -310,10 +313,12 @@ class SettingsDialog(QDialog):
         smart_layout.addRow(smart_title)
         
         self.smart_charging_toggle = ToggleSwitch()
-        smart_layout.addRow("Smart Charging:", self.smart_charging_toggle)
+        self.smart_charging_toggle.setAccessibleName("Smart charging")
+        smart_layout.addRow("High charge reminders:", self.smart_charging_toggle)
         
         self.auto_optimize_toggle = ToggleSwitch()
-        smart_layout.addRow("Auto-Optimize on Low Battery:", self.auto_optimize_toggle)
+        self.auto_optimize_toggle.setAccessibleName("Auto optimize")
+        smart_layout.addRow("On low battery, trim memory and switch to Power Saver:", self.auto_optimize_toggle)
         
         smart_group.setLayout(smart_layout)
         layout.addWidget(smart_group)
@@ -335,6 +340,7 @@ class SettingsDialog(QDialog):
         charge_limit_layout.addRow(charge_desc)
         
         self.charge_limit_toggle = ToggleSwitch()
+        self.charge_limit_toggle.setAccessibleName("Charge limit")
         charge_limit_layout.addRow("Enable Charge Limit:", self.charge_limit_toggle)
         
         self.charge_limit_spin = QSpinBox()
@@ -441,7 +447,8 @@ class SettingsDialog(QDialog):
         auto_layout.addRow(auto_title)
         
         self.auto_terminate_toggle = ToggleSwitch()
-        auto_layout.addRow("Auto Terminate Stopped Processes:", self.auto_terminate_toggle)
+        self.auto_terminate_toggle.setAccessibleName("Auto terminate")
+        auto_layout.addRow("Review stopped processes during optimization:", self.auto_terminate_toggle)
         
         auto_group.setLayout(auto_layout)
         layout.addWidget(auto_group)
@@ -468,18 +475,22 @@ class SettingsDialog(QDialog):
         notif_layout.addRow(title)
         
         self.notif_low_battery_toggle = ToggleSwitch()
+        self.notif_low_battery_toggle.setAccessibleName("Notif low battery")
         self.notif_low_battery_toggle.setChecked(True)
         notif_layout.addRow("Low Battery Alert:", self.notif_low_battery_toggle)
         
         self.notif_full_battery_toggle = ToggleSwitch()
+        self.notif_full_battery_toggle.setAccessibleName("Notif full battery")
         self.notif_full_battery_toggle.setChecked(True)
         notif_layout.addRow("Full Battery Alert:", self.notif_full_battery_toggle)
         
         self.notif_optimization_toggle = ToggleSwitch()
+        self.notif_optimization_toggle.setAccessibleName("Notif optimization")
         self.notif_optimization_toggle.setChecked(True)
         notif_layout.addRow("Optimization Complete:", self.notif_optimization_toggle)
         
         self.notif_sound_toggle = ToggleSwitch()
+        self.notif_sound_toggle.setAccessibleName("Notif sound")
         notif_layout.addRow("Sound Alerts:", self.notif_sound_toggle)
         
         notif_group.setLayout(notif_layout)
@@ -540,6 +551,9 @@ class SettingsDialog(QDialog):
         import_btn.clicked.connect(self.import_config)
         config_layout.addWidget(export_btn)
         config_layout.addWidget(import_btn)
+        restore = AnimatedButton("Restore previous settings")
+        restore.clicked.connect(self.restore_previous)
+        config_layout.addWidget(restore)
         config_layout.addStretch()
         advanced_layout.addLayout(config_layout)
         
@@ -588,6 +602,10 @@ class SettingsDialog(QDialog):
         # General
         self.start_minimized_toggle.setChecked(config.get("ui", "start_minimized", default=False))
         self.minimize_to_tray_toggle.setChecked(config.get("ui", "minimize_to_tray", default=True))
+        self.notif_sound_toggle.setChecked(config.get("ui", "notify_sound"))
+        self.notif_low_battery_toggle.setChecked(config.get("ui", "notify_low"))
+        self.notif_full_battery_toggle.setChecked(config.get("ui", "notify_full"))
+        self.notif_optimization_toggle.setChecked(config.get("ui", "notify_optimization"))
         self.show_notifications_toggle.setChecked(config.get("ui", "show_notifications", default=True))
         self.refresh_interval_spin.setValue(config.get("ui", "refresh_interval", default=5))
         
@@ -620,40 +638,47 @@ class SettingsDialog(QDialog):
     
     def save_settings(self):
         """Save settings to config"""
+        from copy import deepcopy
+        candidate = deepcopy(config.config)
         # General
-        config.set("ui", "start_minimized", value=self.start_minimized_toggle.isChecked())
-        config.set("ui", "minimize_to_tray", value=self.minimize_to_tray_toggle.isChecked())
-        config.set("ui", "show_notifications", value=self.show_notifications_toggle.isChecked())
-        config.set("ui", "refresh_interval", value=self.refresh_interval_spin.value())
+        candidate["ui"]["start_minimized"] = self.start_minimized_toggle.isChecked()
+        candidate["ui"]["minimize_to_tray"] = self.minimize_to_tray_toggle.isChecked()
+        candidate["ui"]["notify_sound"] = self.notif_sound_toggle.isChecked()
+        candidate["ui"]["notify_low"] = self.notif_low_battery_toggle.isChecked()
+        candidate["ui"]["notify_full"] = self.notif_full_battery_toggle.isChecked()
+        candidate["ui"]["notify_optimization"] = self.notif_optimization_toggle.isChecked()
+        candidate["ui"]["show_notifications"] = self.show_notifications_toggle.isChecked()
+        candidate["ui"]["refresh_interval"] = self.refresh_interval_spin.value()
         
         # Logging
-        config.set("logging", "level", value=self.log_level_combo.currentText())
-        config.set("logging", "max_file_size", value=self.max_log_size_spin.value() * 1024 * 1024)
-        config.set("logging", "backup_count", value=self.log_backup_count_spin.value())
+        candidate["logging"]["level"] = self.log_level_combo.currentText()
+        candidate["logging"]["max_file_size"] = self.max_log_size_spin.value() * 1024 * 1024
+        candidate["logging"]["backup_count"] = self.log_backup_count_spin.value()
         
         # Battery
-        config.set("battery", "low_threshold", value=self.low_threshold_spin.value())
-        config.set("battery", "high_threshold", value=self.high_threshold_spin.value())
-        config.set("battery", "check_interval", value=self.check_interval_spin.value())
-        config.set("battery", "enable_smart_charging", value=self.smart_charging_toggle.isChecked())
-        config.set("optimization", "auto_optimize_on_low_battery", value=self.auto_optimize_toggle.isChecked())
-        config.set("battery", "charge_limit_enabled", value=self.charge_limit_toggle.isChecked())
-        config.set("battery", "charge_limit_threshold", value=self.charge_limit_spin.value())
+        candidate["battery"]["low_threshold"] = self.low_threshold_spin.value()
+        candidate["battery"]["high_threshold"] = self.high_threshold_spin.value()
+        candidate["battery"]["check_interval"] = self.check_interval_spin.value()
+        candidate["battery"]["enable_smart_charging"] = self.smart_charging_toggle.isChecked()
+        candidate["optimization"]["auto_optimize_on_low_battery"] = self.auto_optimize_toggle.isChecked()
+        candidate["battery"]["charge_limit_enabled"] = self.charge_limit_toggle.isChecked()
+        candidate["battery"]["charge_limit_threshold"] = self.charge_limit_spin.value()
         
         # Optimization
-        config.set("optimization", "brightness_level", value=self.brightness_spin.value())
-        config.set("optimization", "volume_level", value=self.volume_spin.value())
-        config.set("optimization", "memory_threshold", value=self.memory_threshold_spin.value())
+        candidate["optimization"]["brightness_level"] = self.brightness_spin.value()
+        candidate["optimization"]["volume_level"] = self.volume_spin.value()
+        candidate["optimization"]["memory_threshold"] = self.memory_threshold_spin.value()
         
         # Processes
         excluded = [self.excluded_list.item(i).text() for i in range(self.excluded_list.count())]
-        config.set("processes", "excluded", value=excluded)
-        config.set("processes", "auto_terminate_stopped", value=self.auto_terminate_toggle.isChecked())
-        
-        # Appearance - Light theme only (no dark mode option)
-        config.set("ui", "theme", value="light")
-        self.theme_changed.emit("light")
-        
+        candidate["processes"]["excluded"] = excluded
+        candidate["processes"]["auto_terminate_stopped"] = self.auto_terminate_toggle.isChecked()
+
+        try:
+            config.save_config(candidate)
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(self, "Settings not saved", str(error))
+            return
         self.settings_changed.emit()
         self.accept()
         
@@ -669,7 +694,12 @@ class SettingsDialog(QDialog):
         )
         
         if reply == QMessageBox.StandardButton.Yes:
-            config.reset_to_defaults()
+            try:
+                config.reset_to_defaults()
+            except OSError as error:
+                QMessageBox.warning(self, "Reset failed", str(error))
+                return
+            self.settings_changed.emit()
             self.load_settings()
             QMessageBox.information(self, "Reset Complete", "Settings have been reset to defaults!")
     
@@ -693,6 +723,14 @@ class SettingsDialog(QDialog):
             except Exception as e:
                 QMessageBox.warning(self, "Error", f"Failed to export: {str(e)}")
     
+    def restore_previous(self):
+        backup = config.backup_dir / "previous.json"
+        if not backup.is_file():
+            QMessageBox.information(self, "Settings", "No previous settings are available.")
+            return
+        if QMessageBox.question(self, "Restore settings", "Replace current settings with the previous save?") == QMessageBox.StandardButton.Yes:
+            self.load_configuration_file(backup)
+
     def import_config(self):
         """Import configuration from file"""
         from PyQt6.QtWidgets import QFileDialog
@@ -706,16 +744,20 @@ class SettingsDialog(QDialog):
         )
         
         if filepath:
-            try:
-                with open(filepath, 'r') as f:
-                    imported_config = json.load(f)
-                config.config = imported_config
-                config.save_config()
-                self.load_settings()
-                QMessageBox.information(self, "Success", "Configuration imported successfully!")
-            except Exception as e:
-                QMessageBox.warning(self, "Error", f"Failed to import: {str(e)}")
-    
+            self.load_configuration_file(filepath)
+
+    def load_configuration_file(self, filepath):
+        import json
+        try:
+            with open(filepath, encoding="utf-8-sig") as f:
+                imported_config = json.load(f)
+            config.save_config(imported_config)
+            self.settings_changed.emit()
+            self.load_settings()
+            QMessageBox.information(self, "Success", "Configuration imported successfully!")
+        except Exception as e:
+            QMessageBox.warning(self, "Error", f"Failed to import: {str(e)}")
+
     def clear_logs(self):
         """Clear log files"""
         from pathlib import Path
@@ -753,9 +795,7 @@ class SettingsDialog(QDialog):
         
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                history_file = Path.home() / ".battery_optimizer" / "battery_history.json"
-                if history_file.exists():
-                    history_file.unlink()
+                self.parent().clear_history()
                 QMessageBox.information(self, "Success", "Battery history cleared!")
             except Exception as e:
                 QMessageBox.warning(self, "Error", f"Failed to clear history: {str(e)}")

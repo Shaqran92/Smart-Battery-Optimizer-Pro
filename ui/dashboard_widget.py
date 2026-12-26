@@ -11,7 +11,7 @@ from ui.custom_widgets import (
     ModernProgressBar, GlassCard
 )
 from ui.animations import FadeAnimation
-from battery_health import BatteryHealth
+from utils.thread_pool import thread_pool
 
 # GPU monitoring
 try:
@@ -32,7 +32,12 @@ class DashboardWidget(QWidget):
     
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.battery_health = BatteryHealth()
+        self.metrics = {}
+        self.hardware_pending = False
+        self.gpu_name = None
+        self.hardware_timer = QTimer(self)
+        self.hardware_timer.timeout.connect(self.refresh_hardware)
+        self.hardware_timer.start(60000)
         self._last_net_io = None
         self._last_net_time = None
         self.init_ui()
@@ -267,7 +272,7 @@ class DashboardWidget(QWidget):
         info_layout.addLayout(time_row)
         
         # Health row
-        health_row, self.battery_health_label = create_info_row("❤️", "Health: Excellent")
+        health_row, self.battery_health_label = create_info_row("❤️", "Health unavailable")
         info_layout.addLayout(health_row)
         
         # Recommendation card
@@ -554,7 +559,8 @@ class DashboardWidget(QWidget):
         """Update dashboard data"""
         try:
             # Battery
-            battery = psutil.sensors_battery()
+            from types import SimpleNamespace
+            battery = SimpleNamespace(**self.metrics) if self.metrics else None
             if battery:
                 percent = battery.percent
                 is_charging = battery.power_plugged
@@ -562,7 +568,7 @@ class DashboardWidget(QWidget):
                 self.battery_circle.setValue(percent)
                 
                 if is_charging:
-                    self.charging_status.setText(f"⚡ Charging ({percent}%)")
+                    self.charging_status.setText(f"⚡ Plugged in ({percent}%)")
                     self.battery_icon.setText("🔌")
                     self.battery_circle.color = QColor("#4CAF50")
                 else:
@@ -587,20 +593,9 @@ class DashboardWidget(QWidget):
                     else:
                         self.time_remaining.setText("Estimated: Calculating...")
                 
-                # Battery health status
-                try:
-                    health = self.battery_health.get_battery_health()
-                    if health:
-                        health_percent = health.get('health_percentage', 100)
-                        if health_percent >= 80:
-                            self.battery_health_label.setText(f"Health: Excellent ({health_percent}%)")
-                        elif health_percent >= 50:
-                            self.battery_health_label.setText(f"Health: Good ({health_percent}%)")
-                        else:
-                            self.battery_health_label.setText(f"Health: Poor ({health_percent}%)")
-                except:
-                    self.battery_health_label.setText("Health: Checking...")
-                
+                health = self.metrics.get("health_percent")
+                self.battery_health_label.setText(f"Health: {health}%" if health is not None else "Health unavailable")
+
                 # Smart recommendation
                 if is_charging and percent >= 80:
                     self.recommendation_text.setText("Unplug to preserve battery longevity. Charging to 80% is optimal.")
@@ -617,6 +612,11 @@ class DashboardWidget(QWidget):
                 else:
                     self.recommendation_text.setText("💡 Consider reducing brightness to extend battery life.")
             
+            else:
+                self.battery_health_label.setText("Health unavailable")
+                self.charging_status.setText("Battery unavailable")
+                self.time_remaining.clear()
+            self.battery_circle.setVisible(battery is not None)
             # CPU
             cpu_percent = psutil.cpu_percent(interval=0)
             self.cpu_card.setValue(f"{cpu_percent:.1f}", "%")
@@ -632,17 +632,6 @@ class DashboardWidget(QWidget):
             # Processes
             process_count = len(psutil.pids())
             self.processes_card.setValue(process_count, "running")
-            
-            # Temperature - Get from battery_health service which has fallback methods
-            try:
-                temp = self.battery_health.get_cpu_temperature()
-                if temp is not None:
-                    self.temp_card.setValue(f"{temp:.1f}", "°C")
-                else:
-                    self.temp_card.setValue("N/A", "")
-            except Exception as temp_error:
-                logger.error(f"Temperature fetch error: {temp_error}")
-                self.temp_card.setValue("N/A", "")
             
             # Network - Calculate current speed
             import time
@@ -673,24 +662,6 @@ class DashboardWidget(QWidget):
             uptime_hours = uptime / 3600
             self.uptime_card.setValue(f"{uptime_hours:.1f}", "hours")
             
-            # Power Plan (Windows)
-            try:
-                import subprocess
-                CREATE_NO_WINDOW = 0x08000000
-                result = subprocess.run(
-                    ["powercfg", "/getactivescheme"],
-                    capture_output=True, text=True, timeout=3,
-                    creationflags=CREATE_NO_WINDOW
-                )
-                if result.returncode == 0:
-                    output = result.stdout.strip()
-                    # Parse: Power Scheme GUID: xxx  (Plan Name)
-                    if "(" in output and ")" in output:
-                        plan_name = output.split("(")[-1].replace(")", "").strip()
-                        self.power_card.setValue(plan_name, "")
-            except Exception:
-                pass
-            
             # GPU monitoring
             if GPU_AVAILABLE:
                 try:
@@ -715,39 +686,43 @@ class DashboardWidget(QWidget):
                 except Exception as e:
                     logger.debug(f"GPU monitoring error: {e}")
                     self.gpu_card.setValue("N/A", "")
-            else:
-                # Fallback: use WMI to get basic GPU info
-                try:
-                    import subprocess, sys
-                    if sys.platform == 'win32':
-                        result = subprocess.run(
-                            ['wmic', 'path', 'win32_videocontroller', 'get', 'Name', '/format:csv'],
-                            capture_output=True, text=True, timeout=5,
-                            creationflags=0x08000000
-                        )
-                        lines = [l.strip() for l in result.stdout.strip().split('\n') if l.strip()]
-                        gpu_names = []
-                        if len(lines) > 1:
-                            for line in lines[1:]:
-                                parts = [p.strip() for p in line.split(',')]
-                                name = parts[-1] if parts else ''
-                                if name:
-                                    gpu_names.append(name)
-                        if gpu_names:
-                            # Show the first GPU name (truncated)
-                            self.gpu_card.setValue("✓", gpu_names[0][:22])
-                            self.gpu_mem_card.setValue("N/A", "")
-                            self.gpu_temp_card.setValue("N/A", "")
-                        else:
-                            self.gpu_card.setValue("N/A", "No GPU found")
-                    else:
-                        self.gpu_card.setValue("N/A", "")
-                except Exception:
-                    self.gpu_card.setValue("N/A", "")
-            
         except Exception as e:
             logger.error(f"Failed to update dashboard: {e}")
     
+    def refresh_hardware(self):
+        if not self.isVisible() or self.hardware_pending:
+            return
+        self.hardware_pending = True
+        thread_pool.run_async(self.read_hardware, on_result=self.show_hardware,
+                              on_complete=lambda: setattr(self, "hardware_pending", False))
+
+    def read_hardware(self):
+        import subprocess
+        def query(args):
+            try:
+                return subprocess.run(args, capture_output=True, check=True, text=True, timeout=5,
+                                      creationflags=0x08000000).stdout.strip()
+            except (OSError, subprocess.SubprocessError, ValueError):
+                return ""
+        scheme = query(["powercfg", "/getactivescheme"])
+        gpu = self.gpu_name
+        if not GPU_AVAILABLE and gpu is None:
+            gpu = query(["wmic", "path", "win32_videocontroller", "get", "Name"]).splitlines()
+            gpu = next((line.strip() for line in gpu[1:] if line.strip()), "N/A")
+        return scheme, gpu, self.window_health.get_cpu_temperature()
+
+    def show_hardware(self, result):
+        scheme, self.gpu_name, temperature = result
+        import time
+        self.observed_plan = (scheme.split("(")[-1].rstrip(")") or None, time.monotonic())
+        self.power_card.setValue(scheme.split("(")[-1].rstrip(")") or "N/A", "")
+        self.temp_card.setValue(f"{temperature:.1f}" if temperature is not None else "N/A",
+                                "°C" if temperature is not None else "")
+        if not GPU_AVAILABLE:
+            self.gpu_card.setValue(self.gpu_name[:22], "")
+            self.gpu_mem_card.setValue("N/A", "")
+            self.gpu_temp_card.setValue("N/A", "")
+
     def update_battery_recommendation(self, recommendation):
         """Update battery recommendation"""
         self.recommendation_text.setText(recommendation)

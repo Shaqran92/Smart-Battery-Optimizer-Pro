@@ -2,7 +2,6 @@
 
 import sqlite3
 from pathlib import Path
-from datetime import datetime
 from typing import Optional, List
 from contextlib import contextmanager
 import logging
@@ -15,17 +14,17 @@ class DatabaseManager:
     SQLite database manager with connection pooling and migrations.
     Thread-safe implementation for desktop applications.
     """
-    
+
     def __init__(self, db_path: Optional[Path] = None):
         if db_path is None:
             db_path = Path.home() / ".battery_optimizer" / "battery_data.db"
-        
+
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        
+
         # Initialize database
         self._init_database()
-    
+
     def _init_database(self):
         """Initialize database schema"""
         with self.get_connection() as conn:
@@ -108,15 +107,28 @@ class DatabaseManager:
                 CREATE INDEX IF NOT EXISTS idx_optimization_timestamp 
                     ON optimization_results(timestamp DESC);
             """)
-            
+
+            # Serialize the additive migration across desktop and API processes.
+            if not any(
+                row[1] == "power_plan"
+                for row in conn.execute("PRAGMA table_info(battery_states)")
+            ):
+                conn.execute("BEGIN IMMEDIATE")
+                if not any(
+                    row[1] == "power_plan"
+                    for row in conn.execute("PRAGMA table_info(battery_states)")
+                ):
+                    conn.execute(
+                        "ALTER TABLE battery_states ADD COLUMN power_plan TEXT"
+                    )
+
             logger.info(f"Database initialized at {self.db_path}")
-    
+
     @contextmanager
     def get_connection(self):
         """Get database connection with context manager"""
         conn = sqlite3.connect(
-            self.db_path,
-            detect_types=sqlite3.PARSE_DECLTYPES | sqlite3.PARSE_COLNAMES
+            self.db_path, detect_types=sqlite3.PARSE_DECLTYPES | sqlite3.PARSE_COLNAMES
         )
         conn.row_factory = sqlite3.Row
         try:
@@ -128,40 +140,40 @@ class DatabaseManager:
             raise
         finally:
             conn.close()
-    
+
     def execute(self, query: str, params: tuple = ()) -> int:
         """Execute a query and return lastrowid"""
         with self.get_connection() as conn:
             cursor = conn.execute(query, params)
             return cursor.lastrowid
-    
+
     def fetch_one(self, query: str, params: tuple = ()) -> Optional[sqlite3.Row]:
         """Fetch single row"""
         with self.get_connection() as conn:
             cursor = conn.execute(query, params)
             return cursor.fetchone()
-    
+
     def fetch_all(self, query: str, params: tuple = ()) -> List[sqlite3.Row]:
         """Fetch all rows"""
         with self.get_connection() as conn:
             cursor = conn.execute(query, params)
             return cursor.fetchall()
-    
+
     def get_stats(self) -> dict:
         """Get database statistics"""
         stats = {}
-        
+
         tables = ["battery_states", "health_metrics", "optimization_results", "alerts"]
         for table in tables:
             row = self.fetch_one(f"SELECT COUNT(*) as count FROM {table}")
             stats[table] = row["count"] if row else 0
-        
+
         # Database file size
         if self.db_path.exists():
             stats["file_size_mb"] = self.db_path.stat().st_size / (1024 * 1024)
-        
+
         return stats
-    
+
     def vacuum(self):
         """Optimize database file size"""
         with self.get_connection() as conn:

@@ -68,9 +68,10 @@ class ScheduledTaskCard(ModernCard):
         # Enable/disable toggle
         from ui.custom_widgets import ToggleSwitch
         self.toggle = ToggleSwitch()
+        self.toggle.setAccessibleName("Toggle")
         self.toggle.setChecked(self.task_data.get("enabled", True))
         self.toggle.toggled.connect(
-            lambda checked: self.toggle_requested.emit(self.task_data["name"], checked)
+            lambda checked: self.toggle_requested.emit(self.task_data["id"], checked)
         )
         layout.addWidget(self.toggle)
         
@@ -80,7 +81,7 @@ class ScheduledTaskCard(ModernCard):
         delete_btn._hover_color = QColor("#D32F2F")
         delete_btn.setFixedSize(40, 40)
         delete_btn.clicked.connect(
-            lambda: self.delete_requested.emit(self.task_data["name"])
+            lambda: self.delete_requested.emit(self.task_data["id"])
         )
         layout.addWidget(delete_btn)
         
@@ -312,6 +313,7 @@ class SchedulerWidget(QWidget):
         toggle_label.setFont(QFont("Segoe UI", 11))
         toggle_label.setStyleSheet("color: #ffffff; background: transparent;")
         self.scheduler_toggle = ToggleSwitch()
+        self.scheduler_toggle.setAccessibleName("Scheduler")
         self.scheduler_toggle.setChecked(self.scheduler.enabled)
         self.scheduler_toggle.toggled.connect(self.toggle_scheduler)
         toggle_layout.addWidget(toggle_label)
@@ -367,7 +369,7 @@ class SchedulerWidget(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             data = dialog.get_task_data()
             
-            if not data["name"]:
+            if not data["name"].strip():
                 QMessageBox.warning(self, "Error", "Task name cannot be empty!")
                 return
             
@@ -392,7 +394,7 @@ class SchedulerWidget(QWidget):
         """Delete a task"""
         reply = QMessageBox.question(
             self, "Delete Task",
-            f"Are you sure you want to delete '{task_name}'?",
+            "Delete this scheduled task?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         

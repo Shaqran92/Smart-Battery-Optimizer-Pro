@@ -24,7 +24,7 @@ QUICK_PRESETS = [
         "desc": "Maximum power saving. Reduces performance for longest battery life.",
         "color": Colors.SUCCESS,
         "power_cfg": "a1841308-3541-4fab-bc81-f71556f20b4a",
-        "impact": "+40% battery",
+        "impact": "Hardware dependent",
     },
     {
         "name": "Balanced",
@@ -40,15 +40,15 @@ QUICK_PRESETS = [
         "desc": "Full system performance. Highest power consumption.",
         "color": Colors.ERROR,
         "power_cfg": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
-        "impact": "-30% battery",
+        "impact": "Hardware dependent",
     },
     {
-        "name": "Movie Mode",
+        "name": "Movie Mode (guide)",
         "icon": "🎬",
-        "desc": "Optimized for video playback. Dims screen slightly.",
+        "desc": "For video playback, lower brightness with the Optimize tools.",
         "color": "#8b5cf6",
         "power_cfg": None,
-        "impact": "+25% battery",
+        "impact": "Hardware dependent",
     },
     {
         "name": "Gaming Mode",
@@ -56,7 +56,7 @@ QUICK_PRESETS = [
         "desc": "Maximum GPU and CPU performance. No throttling.",
         "color": Colors.WARNING,
         "power_cfg": None,
-        "impact": "-40% battery",
+        "impact": "Hardware dependent",
     },
     {
         "name": "Sleep Saver",
@@ -64,7 +64,7 @@ QUICK_PRESETS = [
         "desc": "Minimal background activity. Best for idle periods.",
         "color": Colors.TEXT_MUTED,
         "power_cfg": None,
-        "impact": "+50% battery",
+        "impact": "Hardware dependent",
     },
 ]
 
@@ -138,7 +138,7 @@ class PowerPlansWidget(QWidget):
         self.system_plans = []
         self.active_guid = None
         self.init_ui()
-        QTimer.singleShot(300, self.refresh_plans)
+        self.loading = False
 
     def init_ui(self):
         scroll = QScrollArea()
@@ -226,25 +226,31 @@ class PowerPlansWidget(QWidget):
         self.setLayout(outer)
 
     def refresh_plans(self):
+        if self.loading:
+            return
+        from utils.thread_pool import thread_pool
+        self.loading = True
+        self.current_plan_label.setText("Detecting active plan…")
+        self.current_plan_guid.clear()
+        def load():
+            return subprocess.run(["powercfg", "/list"], check=True, capture_output=True, text=True,
+                                  timeout=5, creationflags=0x08000000).stdout
+        thread_pool.run_async(load, on_result=self.show_plans, on_error=lambda error: self.show_plans(""),
+                              on_complete=lambda: setattr(self, "loading", False))
+
+    def show_plans(self, output):
         self.system_plans = []
         self.active_guid = None
-        try:
-            result = subprocess.run(
-                ["powercfg", "/list"], capture_output=True, text=True, timeout=5
-            )
-            if result.returncode == 0:
-                for line in result.stdout.splitlines():
-                    match = re.search(r'GUID:\s*(\S+)\s+\((.+?)\)(\s*\*)?', line)
-                    if match:
-                        guid, name, is_active = match.group(1), match.group(2), bool(match.group(3))
-                        self.system_plans.append({"guid": guid, "name": name, "active": is_active})
-                        if is_active:
-                            self.active_guid = guid
-                            self.current_plan_label.setText(name)
-                            self.current_plan_guid.setText(f"GUID: {guid}")
-        except Exception as e:
-            logger.error(f"Error querying power plans: {e}")
-            self.current_plan_label.setText("Unable to detect (run as admin)")
+        self.current_plan_label.setText("Power plan unavailable")
+        for line in output.splitlines():
+            match = re.search(r'([0-9a-fA-F-]{36})\s+\((.+)\)\s*(\*)?', line)
+            if match:
+                guid, name, active = match.groups()
+                self.system_plans.append({"guid": guid, "name": name, "active": bool(active)})
+                if active:
+                    self.active_guid = guid
+                    self.current_plan_label.setText(name)
+                    self.current_plan_guid.setText(guid)
         self._rebuild_system_plans()
 
     def _rebuild_system_plans(self):
@@ -262,17 +268,8 @@ class PowerPlansWidget(QWidget):
             self.system_plans_layout.addWidget(card)
 
     def _switch_plan(self, guid):
-        try:
-            result = subprocess.run(
-                ["powercfg", "/setactive", guid], capture_output=True, text=True, timeout=5
-            )
-            if result.returncode == 0:
-                self.refresh_plans()
-                QMessageBox.information(self, "Power Plan", "Power plan switched successfully!")
-            else:
-                QMessageBox.warning(self, "Error", f"Failed. Run as administrator.\n{result.stderr}")
-        except Exception as e:
-            QMessageBox.warning(self, "Error", f"Failed to switch plan: {e}")
+        window = self.window()
+        window.run_change(lambda: window.optimizer.activate_plan(guid), self.refresh_plans)
 
     def _apply_preset(self, preset):
         if preset.get("power_cfg"):

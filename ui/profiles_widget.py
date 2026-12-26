@@ -86,7 +86,7 @@ class ProfileCard(ModernCard):
         settings_layout.addWidget(QLabel(status), 1, 1)
         
         # Auto Terminate
-        settings_layout.addWidget(QLabel("🛑 Auto Terminate:"), 1, 2)
+        settings_layout.addWidget(QLabel("🛑 Review apps:"), 1, 2)
         status = "Yes" if settings.get('auto_terminate', False) else "No"
         settings_layout.addWidget(QLabel(status), 1, 3)
         
@@ -242,10 +242,12 @@ class CreateProfileDialog(QDialog):
         
         # Auto terminate
         self.auto_terminate_toggle = ToggleSwitch()
-        form.addRow("Auto Terminate Apps:", self.auto_terminate_toggle)
+        self.auto_terminate_toggle.setAccessibleName("Auto terminate")
+        form.addRow("Review background apps:", self.auto_terminate_toggle)
         
         # Battery saver
         self.battery_saver_toggle = ToggleSwitch()
+        self.battery_saver_toggle.setAccessibleName("Battery saver")
         form.addRow("Enable Battery Saver:", self.battery_saver_toggle)
         
         layout.addLayout(form)
@@ -400,21 +402,8 @@ class ProfilesWidget(QWidget):
     
     def on_profile_activated(self, profile_id):
         """Handle profile activation"""
-        # Deactivate all cards
-        for card_id, card in self.profile_cards.items():
-            card.set_active(card_id == profile_id)
-        
-        # Emit signal
         self.profile_activated.emit(profile_id)
-        
-        # Show success message
-        profile = self.profile_manager.get_profile(profile_id)
-        QMessageBox.information(
-            self,
-            "Profile Activated",
-            f"Successfully activated '{profile['name']}' profile!"
-        )
-    
+
     def create_custom_profile(self):
         """Open create profile dialog"""
         dialog = CreateProfileDialog(self)
@@ -427,6 +416,9 @@ class ProfilesWidget(QWidget):
             
             # Create profile
             profile_id = data["name"].lower().replace(" ", "_")
+            if profile_id in self.profile_manager.get_all_profiles():
+                QMessageBox.warning(self, "Duplicate profile", "Choose another name.")
+                return
             self.profile_manager.create_custom_profile(
                 profile_id,
                 data["description"],

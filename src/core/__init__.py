@@ -7,7 +7,7 @@ from .logging import (
     DatabaseError,
     OptimizationError,
     PredictionError,
-    ConfigurationError
+    ConfigurationError,
 )
 from .config import (
     AppConfig,
@@ -17,7 +17,7 @@ from .config import (
     MLConfig,
     ConfigValidator,
     get_config,
-    reload_config
+    reload_config,
 )
 
 __all__ = [
@@ -39,5 +39,5 @@ __all__ = [
     "MLConfig",
     "ConfigValidator",
     "get_config",
-    "reload_config"
+    "reload_config",
 ]

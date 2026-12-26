@@ -263,9 +263,16 @@ def setup_configuration():
     config_dir.mkdir(parents=True, exist_ok=True)
     config_file = config_dir / "config.json"
     
-    with open(config_file, 'w') as f:
-        json.dump(config, f, indent=4)
-    
+    from config import Config
+    settings = Config(config_dir)
+    merged = settings.load_config()
+    for section, values in config.items():
+        if isinstance(values, dict):
+            merged.setdefault(section, {}).update(values)
+        else:
+            merged[section] = values
+    settings.save_config(merged)
+
     print(f"\n✓ Configuration saved to: {config_file}")
     print("\nRecommended optimizations:")
     
@@ -287,7 +294,7 @@ def optimize_for_low_spec():
     logger = logging.getLogger(__name__)
     
     try:
-        from performance_optimizer import memory_manager, cpu_optimizer, adaptive_interval
+        from performance_optimizer import memory_manager, adaptive_interval
         from advanced_caching import cache_factory
         
         logger.info("Optimizing for low-spec machine...")
@@ -303,7 +310,7 @@ def optimize_for_low_spec():
         
         # Clear caches if memory is critical
         memory_stats = memory_manager.get_memory_stats()
-        if memory_stats['percent'] > 90:
+        if memory_stats.get('system_used_percent', 0) > 90:
             logger.warning("Memory critical - clearing caches")
             cache_factory.clear_all()
         

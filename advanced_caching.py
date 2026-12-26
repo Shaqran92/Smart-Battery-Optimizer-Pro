@@ -29,7 +29,7 @@ class Cache:
         """Set value in cache"""
         self._store[key] = {
             "value": value,
-            "expires": time.time() + (ttl or self.default_ttl)
+            "expires": time.time() + (self.default_ttl if ttl is None else ttl)
         }
     
     def delete(self, key: str):

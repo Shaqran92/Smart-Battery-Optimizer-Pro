@@ -3,12 +3,12 @@ from .db_manager import DatabaseManager
 from .repositories import (
     SQLiteBatteryRepository,
     SQLiteHealthRepository,
-    SQLiteOptimizationRepository
+    SQLiteOptimizationRepository,
 )
 
 __all__ = [
     "DatabaseManager",
     "SQLiteBatteryRepository",
     "SQLiteHealthRepository",
-    "SQLiteOptimizationRepository"
+    "SQLiteOptimizationRepository",
 ]

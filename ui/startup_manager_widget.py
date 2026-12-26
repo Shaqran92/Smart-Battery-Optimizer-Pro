@@ -24,7 +24,8 @@ class StartupManagerWidget(QWidget):
         super().__init__(parent)
         self.startup_items = []
         self.init_ui()
-        QTimer.singleShot(500, self.refresh_list)
+        self.query_pending = False
+        self.query_failed = False
 
     def init_ui(self):
         scroll = QScrollArea()
@@ -91,7 +92,7 @@ class StartupManagerWidget(QWidget):
         refresh_btn.clicked.connect(self.refresh_list)
         summary_layout.addWidget(refresh_btn)
 
-        optimize_btn = AnimatedButton("⚡ Optimize Boot")
+        optimize_btn = AnimatedButton("Review startup suggestions")
         optimize_btn.setFixedHeight(34)
         optimize_btn.clicked.connect(self.optimize_boot)
         summary_layout.addWidget(optimize_btn)
@@ -104,7 +105,7 @@ class StartupManagerWidget(QWidget):
 
         self.table = QTableWidget()
         self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["Application", "Publisher", "Impact", "Status"])
+        self.table.setHorizontalHeaderLabels(["Application", "Location", "Impact", "Status"])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
@@ -148,44 +149,37 @@ class StartupManagerWidget(QWidget):
         self.setLayout(outer)
 
     def refresh_list(self):
-        self.startup_items = []
-        try:
-            cmd = (
-                'Get-CimInstance Win32_StartupCommand | '
-                'Select-Object Name,Command,Location,User | '
-                'ConvertTo-Json -Depth 2'
-            )
-            result = subprocess.run(
-                ["powershell", "-Command", cmd],
-                capture_output=True, text=True, timeout=10
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                import json
-                data = json.loads(result.stdout)
-                if isinstance(data, dict):
-                    data = [data]
-                for item in data:
-                    name = item.get("Name", "Unknown")
-                    loc = item.get("Location", "")
-                    impact = self._estimate_impact(name, loc)
-                    self.startup_items.append({
-                        "name": name,
-                        "publisher": loc,
-                        "impact": impact,
-                        "enabled": True,
-                    })
-        except Exception as e:
-            logger.error(f"Error querying startup items: {e}")
-            # Add fallback demo data
-            self.startup_items = [
-                {"name": "Windows Security", "publisher": "Microsoft", "impact": "Low", "enabled": True},
-                {"name": "OneDrive", "publisher": "Microsoft", "impact": "Medium", "enabled": True},
-                {"name": "Discord", "publisher": "Discord Inc.", "impact": "High", "enabled": True},
-                {"name": "Spotify", "publisher": "Spotify AB", "impact": "Medium", "enabled": True},
-                {"name": "Steam", "publisher": "Valve", "impact": "High", "enabled": True},
-            ]
+        if self.query_pending:
+            return
+        from utils.thread_pool import thread_pool
+        self.query_pending = True
+        self.stat_total.setText("Loading…")
+        thread_pool.run_async(self.query_items, on_result=self.show_items, on_error=self.query_error,
+                              on_complete=lambda: setattr(self, "query_pending", False))
 
+    def query_items(self):
+        import json
+        command = "Get-CimInstance Win32_StartupCommand -ErrorAction Stop | Select-Object Name,Location | ConvertTo-Json"
+        result = subprocess.run(["powershell", "-NoProfile", "-Command", command], check=True,
+                                capture_output=True, text=True, timeout=10, creationflags=0x08000000)
+        data = json.loads(result.stdout) if result.stdout.strip() else []
+        return [data] if isinstance(data, dict) else data
+
+    def show_items(self, data):
+        self.query_failed = False
+        self.startup_items = []
+        for item in data:
+            name = item.get("Name") or "Unknown"
+            location = item.get("Location") or ""
+            self.startup_items.append({"name": name, "publisher": location,
+                                       "impact": self._estimate_impact(name, location), "enabled": True})
         self._update_ui()
+
+    def query_error(self, message):
+        self.show_items([])
+        self.query_failed = True
+        self.stat_total.setText("Unavailable")
+        self.table.setToolTip(message)
 
     def _estimate_impact(self, name, location):
         name_lower = name.lower()
@@ -228,11 +222,14 @@ class StartupManagerWidget(QWidget):
         self.stat_low.setText(str(low))
 
     def optimize_boot(self):
+        if self.query_pending or self.query_failed:
+            QMessageBox.warning(self, "Startup", "Wait for a successful startup query before reviewing items.")
+            return
         high_impact = [i for i in self.startup_items if i["impact"] == "High"]
         if not high_impact:
             QMessageBox.information(
                 self, "Already Optimized",
-                "No high-impact startup items found. Your boot is already optimized! 🎉"
+                "No high-impact startup items found. "
             )
             return
         names = ", ".join(h["name"] for h in high_impact[:5])

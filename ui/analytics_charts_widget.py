@@ -251,7 +251,7 @@ class AnalyticsChartsWidget(QWidget):
         self.bat_history = deque(maxlen=60)
         self.time_labels = deque(maxlen=60)
         self.init_ui()
-        self.start_updates()
+
 
     def init_ui(self):
         scroll = QScrollArea()
@@ -318,23 +318,11 @@ class AnalyticsChartsWidget(QWidget):
         heat_card = ModernCard()
         heat_layout = QVBoxLayout(heat_card)
         heat_layout.setContentsMargins(12, 8, 12, 8)
-        self.heatmap = WeeklyHeatmap("Weekly Usage Pattern")
+        self.heatmap = WeeklyHeatmap("Average battery level · last 7 days")
         heat_layout.addWidget(self.heatmap)
         layout.addWidget(heat_card)
 
-        # Generate demo heatmap data
-        import random
-        heatmap_data = {}
-        for d in range(7):
-            for h in range(24):
-                if 9 <= h <= 17:
-                    heatmap_data[(d, h)] = random.randint(40, 100)
-                elif 7 <= h <= 22:
-                    heatmap_data[(d, h)] = random.randint(10, 50)
-                else:
-                    heatmap_data[(d, h)] = random.randint(0, 15)
-        self.heatmap.set_data(heatmap_data)
-
+        self.heatmap.set_data({})
         layout.addStretch()
         content.setLayout(layout)
         scroll.setWidget(content)
@@ -364,29 +352,25 @@ class AnalyticsChartsWidget(QWidget):
             self.cpu_history.append(cpu)
             self.mem_history.append(mem)
 
-            bat = psutil.sensors_battery()
-            self.bat_history.append(bat.percent if bat else 0)
+            percent = getattr(self, "battery_percent", None)
+            if percent is not None:
+                self.bat_history.append(percent)
+            self.bat_chart.setVisible(percent is not None)
 
             labels = list(self.time_labels)
             self.cpu_chart.set_data(list(self.cpu_history), labels)
             self.mem_chart.set_data(list(self.mem_history), labels)
             self.bat_chart.set_data(list(self.bat_history), labels)
 
-            # Top processes
-            procs = []
-            for p in psutil.process_iter(['name', 'cpu_percent']):
-                try:
-                    pc = p.info.get('cpu_percent', 0)
-                    if pc and pc > 0.5:
-                        procs.append((p.info['name'][:12], pc))
-                except Exception:
-                    pass
-            procs.sort(key=lambda x: x[1], reverse=True)
-            top = procs[:8]
-            if top:
-                self.proc_chart.set_data(
-                    [p[1] for p in top],
-                    [p[0] for p in top]
-                )
+            if not getattr(self, "pending", False):
+                from utils.thread_pool import thread_pool
+                from ui.power_monitor_widget import PowerMonitorWidget
+                self.pending = True
+                thread_pool.run_async(PowerMonitorWidget.read_processes, on_result=self.show_processes,
+                                      on_complete=lambda: setattr(self, "pending", False))
         except Exception as e:
             logger.error(f"Analytics data collection error: {e}")
+
+    def show_processes(self, processes):
+        top = processes[:8]
+        self.proc_chart.set_data([p["cpu_percent"] for p in top], [p["name"][:12] for p in top])

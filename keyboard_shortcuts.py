@@ -76,10 +76,10 @@ class KeyboardShortcutsManager(QObject):
             
             # Profile shortcuts
             profiles = [
-                ("profile_ultra", "Ultra Power Saver", "Ultra Power Saver"),
-                ("profile_balanced", "Balanced", "Balanced"),
-                ("profile_gaming", "Gaming", "Gaming"),
-                ("profile_office", "Office", "Office"),
+                ("profile_ultra", "Ultra Power Saver", "ultra_power_saver"),
+                ("profile_balanced", "Balanced", "balanced"),
+                ("profile_gaming", "Gaming", "maximum_performance"),
+                ("profile_office", "Office", "power_saver"),
             ]
             
             for key, _, name in profiles:

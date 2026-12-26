@@ -252,7 +252,7 @@ class PowerMonitorWidget(QWidget):
         
         # Process list title
         proc_header = QHBoxLayout()
-        proc_title = QLabel("🔍 Process Power Impact")
+        proc_title = QLabel("🔍 Process CPU usage")
         proc_title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         proc_title.setStyleSheet("color: #00b4d8; background: transparent;")
         proc_header.addWidget(proc_title)
@@ -320,29 +320,34 @@ class PowerMonitorWidget(QWidget):
         return "Other"
     
     def refresh_processes(self):
-        """Refresh process list with power impact"""
+        if getattr(self, "_pending", False):
+            return
+        from utils.thread_pool import thread_pool
+        self._pending = True
+        thread_pool.run_async(self.read_processes, on_result=self.show_processes,
+                              on_complete=lambda: setattr(self, "_pending", False))
+
+    @staticmethod
+    def read_processes():
+        processes = []
+        for proc in psutil.process_iter(["name", "cpu_percent"]):
+            try:
+                info = proc.info
+                if info["cpu_percent"] and info["cpu_percent"] > 0.1:
+                    processes.append({"name": info["name"] or "Unknown", "cpu_percent": info["cpu_percent"]})
+            except psutil.Error:
+                continue
+        return sorted(processes, key=lambda p: p["cpu_percent"], reverse=True)
+
+    def show_processes(self, processes):
+        if not self.isVisible():
+            return
         try:
             # Clear existing
             while self.process_container.count():
                 item = self.process_container.takeAt(0)
                 if item.widget():
                     item.widget().deleteLater()
-            
-            # Get processes sorted by CPU
-            processes = []
-            for proc in psutil.process_iter(['name', 'cpu_percent']):
-                try:
-                    info = proc.info
-                    if info['cpu_percent'] and info['cpu_percent'] > 0.1:
-                        processes.append({
-                            "name": info['name'] or "Unknown",
-                            "cpu_percent": info['cpu_percent']
-                        })
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
-            
-            # Sort by CPU and take top 15
-            processes.sort(key=lambda x: x['cpu_percent'], reverse=True)
             
             for proc in processes[:15]:
                 category = self._categorize_process(proc['name'])
@@ -358,7 +363,9 @@ class PowerMonitorWidget(QWidget):
             self.power_graph.add_value(cpu)
             
             # Battery stats
-            battery = psutil.sensors_battery()
+            from types import SimpleNamespace
+            info = getattr(self, "battery_info", None)
+            battery = SimpleNamespace(**info) if info else None
             if battery:
                 if battery.secsleft > 0:
                     h, m = divmod(battery.secsleft, 3600)
@@ -374,7 +381,7 @@ class PowerMonitorWidget(QWidget):
                     drain = battery.percent / (battery.secsleft / 3600) if battery.secsleft > 0 else 0
                     self.drain_stat[1].setText(f"{drain:.1f}%/hr")
                 elif battery.power_plugged:
-                    self.drain_stat[1].setText("Charging")
+                    self.drain_stat[1].setText("Plugged in")
                 else:
                     self.drain_stat[1].setText("--")
             
@@ -386,7 +393,7 @@ class PowerMonitorWidget(QWidget):
         if not self._update_timer:
             self._update_timer = QTimer(self)
             self._update_timer.timeout.connect(self.refresh_processes)
-            self._update_timer.start(5000)
+        self._update_timer.start(5000)
     
     def stop_updates(self):
         """Stop periodic updates"""

@@ -18,26 +18,32 @@ class TaskScheduler(QObject):
         self.timer.timeout.connect(self.check_tasks)
         
         if self.enabled:
-            self.start()
+            self.timer.start(15000)
     
     def start(self):
         """Start the scheduler"""
-        self.timer.start(60000)  # Check every minute
+        config.set("scheduler", "enabled", value=True)
+        self.timer.start(15000)
         self.enabled = True
         logger.info("Task scheduler started")
     
     def stop(self):
         """Stop the scheduler"""
+        config.set("scheduler", "enabled", value=False)
         self.timer.stop()
         self.enabled = False
         logger.info("Task scheduler stopped")
     
     def check_tasks(self):
         """Check if any tasks should be triggered"""
-        current_time = datetime.now().time()
-        current_weekday = datetime.now().weekday()
+        now = datetime.now()
+        current_time = now.time()
+        current_weekday = now.weekday()
         
-        for task in self.tasks:
+        from copy import deepcopy
+        updated = deepcopy(self.tasks)
+        due = []
+        for task in updated:
             if not task.get("enabled", True):
                 continue
             
@@ -50,7 +56,18 @@ class TaskScheduler(QObject):
                     if current_weekday not in task["weekdays"]:
                         continue
                 
-                logger.info(f"Triggering scheduled task: {task['name']}")
+                occurrence = now.strftime("%Y-%m-%d %H:%M")
+                if task.get("last_trigger") == occurrence:
+                    continue
+                task["last_trigger"] = occurrence
+                due.append(task)
+        if due:
+            try:
+                self.save_tasks(updated)
+            except OSError:
+                logger.exception("Could not persist scheduled occurrence")
+                return
+            for task in due:
                 self.task_triggered.emit(task["name"], task)
     
     def add_task(self, name, task_type, time_str, options=None, weekdays=None):
@@ -66,27 +83,27 @@ class TaskScheduler(QObject):
         if weekdays:
             task["weekdays"] = weekdays
         
-        self.tasks.append(task)
-        self.save_tasks()
+        self.save_tasks(self.tasks + [task])
         logger.info(f"Added scheduled task: {name}")
     
     def remove_task(self, name):
         """Remove a scheduled task"""
-        self.tasks = [t for t in self.tasks if t["name"] != name]
+        self.tasks = [t for t in self.tasks if t["id"] != name]
         self.save_tasks()
         logger.info(f"Removed scheduled task: {name}")
     
     def toggle_task(self, name, enabled):
         """Enable or disable a task"""
         for task in self.tasks:
-            if task["name"] == name:
+            if task["id"] == name:
                 task["enabled"] = enabled
                 break
         self.save_tasks()
     
-    def save_tasks(self):
+    def save_tasks(self, tasks=None):
         """Save tasks to config"""
-        config.set("scheduler", "tasks", value=self.tasks)
+        config.set("scheduler", "tasks", value=self.tasks if tasks is None else tasks)
+        self.tasks = config.get("scheduler", "tasks")
     
     def get_tasks(self):
         """Get all tasks"""

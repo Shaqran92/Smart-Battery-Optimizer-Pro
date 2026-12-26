@@ -58,12 +58,16 @@ class SystemPropertiesDialog(QDialog):
                 height: 0;
             }
         """)
+        self.cpu_name = "Detecting…"
+        self.gpu_info = []
+        self.pending = False
         self.init_ui()
         
         # Auto-refresh timer
         self.refresh_timer = QTimer()
         self.refresh_timer.timeout.connect(self.refresh_dynamic_data)
-        self.refresh_timer.start(2000)
+        self.refresh_timer.start(30000)
+        self.refresh_dynamic_data()
     
     def init_ui(self):
         """Initialize the UI"""
@@ -136,7 +140,7 @@ class SystemPropertiesDialog(QDialog):
             }
             QPushButton:hover { background: #00a0cc; }
         """)
-        refresh_btn.clicked.connect(self.refresh_all_tabs)
+        refresh_btn.clicked.connect(self.refresh_dynamic_data)
         btn_layout.addWidget(refresh_btn)
         
         btn_layout.addStretch()
@@ -287,7 +291,7 @@ class SystemPropertiesDialog(QDialog):
         layout.setSpacing(8)
         
         # CPU - Get detailed info using WMI for actual name
-        cpu_name = self._get_cpu_name()
+        cpu_name = self.cpu_name
         layout.addWidget(self._create_info_card("⚡", "Processor", cpu_name))
         
         # Parse CPU to get type and generation
@@ -315,7 +319,7 @@ class SystemPropertiesDialog(QDialog):
             pass
         
         # CPU Usage with progress
-        cpu_percent = int(psutil.cpu_percent(interval=0.1))
+        cpu_percent = int(psutil.cpu_percent(interval=None))
         layout.addWidget(self._create_progress_card("📊", "CPU Usage", cpu_percent))
         
         # RAM
@@ -576,7 +580,7 @@ class SystemPropertiesDialog(QDialog):
         layout = QVBoxLayout(widget)
         layout.setSpacing(8)
         
-        gpus = self._get_all_gpus()
+        gpus = self.gpu_info
         
         if gpus:
             # Separate dedicated and integrated
@@ -824,17 +828,28 @@ class SystemPropertiesDialog(QDialog):
         return scroll
     
     def refresh_dynamic_data(self):
-        """Refresh dynamic data (called by timer)"""
-        # Blink refresh indicator
-        self.refresh_label.setText("⚡ Updating...")
-        QTimer.singleShot(500, lambda: self.refresh_label.setText("🔄 Live"))
-    
+        if self.pending:
+            return
+        from utils.thread_pool import thread_pool
+        self.pending = True
+        self.refresh_label.setText("Updating…")
+        thread_pool.run_async(lambda: (self._get_cpu_name(), self._get_all_gpus()),
+                              on_result=self.apply_hardware, on_complete=lambda: setattr(self, "pending", False))
+
+    def apply_hardware(self, values):
+        self.cpu_name, self.gpu_info = values
+        self.refresh_all_tabs()
+        self.refresh_label.setText("Updated")
+
     def refresh_all_tabs(self):
         """Refresh all tabs (manual refresh)"""
         current_index = self.tabs.currentIndex()
         
         # Recreate tabs with fresh data
-        self.tabs.clear()
+        while self.tabs.count():
+            page = self.tabs.widget(0)
+            self.tabs.removeTab(0)
+            page.deleteLater()
         self.tabs.addTab(self._create_system_tab(), "💻 System")
         self.tabs.addTab(self._create_hardware_tab(), "⚡ Hardware")
         self.tabs.addTab(self._create_gpu_tab(), "🎮 GPU")

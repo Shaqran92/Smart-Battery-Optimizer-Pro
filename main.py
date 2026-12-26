@@ -33,6 +33,7 @@ def resource_path(relative_path):
     return os.path.join(base_path, relative_path)
 
 import logging
+from src.version import VERSION
 from PyQt6.QtWidgets import QApplication, QMessageBox, QSplashScreen, QWidget, QVBoxLayout, QLabel, QProgressBar
 from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, pyqtProperty, QRect
 from PyQt6.QtGui import QPixmap, QPainter, QColor, QFont, QLinearGradient, QPen, QBrush, QIcon
@@ -49,8 +50,6 @@ from performance_optimizer import performance_monitor, adaptive_interval, memory
 from advanced_caching import cache_factory
 
 # Import new improvement modules
-from system_tray import init_tray_manager
-from auto_update import AutoUpdateManager
 from keyboard_shortcuts import KeyboardShortcutsManager
 from analytics_ml import get_ml_analytics
 from system_health import SystemHealthDashboard
@@ -374,13 +373,20 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Smart Battery Optimizer Pro")
     app.setOrganizationName("BatteryOptimizer")
-    app.setApplicationVersion("4.5")
+    app.setApplicationVersion(VERSION)
     
     # Set application icon
     icon_path = resource_path("app_icon.png")
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))
     
+    if "--smoke-test" in sys.argv:
+        window = BatteryOptimizerMainWindow()
+        window.tray_icon.hide()
+        from PyQt6.QtCore import QThreadPool
+        QThreadPool.globalInstance().waitForDone()
+        return
+
     # Start performance monitoring
     performance_monitor.start()
     logger.info("Performance monitoring started")
@@ -422,10 +428,7 @@ def main():
         app.processEvents()
         
         theme_manager = ThemeManager()
-        # Always use intel_dark theme regardless of saved config
-        theme = "intel_dark"
-        # Update saved config to intel_dark so it stays consistent
-        config.set("ui", "theme", value="intel_dark")
+        theme = config.get("ui", "theme")
         theme_manager.apply_theme(app, theme)
         
         # Create main window
@@ -440,13 +443,6 @@ def main():
         splash.set_progress(75, "Initializing system tray...")
         app.processEvents()
         
-        # Initialize system tray
-        tray_manager = init_tray_manager(window)
-        tray_manager.show_requested.connect(window.show)
-        tray_manager.hide_requested.connect(window.hide)
-        tray_manager.exit_requested.connect(app.quit)
-        logger.info("System tray initialized")
-        
         splash.set_progress(80, "Setting up keyboard shortcuts...")
         app.processEvents()
         
@@ -456,13 +452,11 @@ def main():
         shortcuts.minimize_requested.connect(window.hide)
         logger.info("Keyboard shortcuts initialized (Alt+B=Show, Alt+M=Minimize, Alt+A=Analytics, Alt+S=Settings, Alt+O=Optimize)")
         
-        splash.set_progress(85, "Starting auto-update checker...")
-        app.processEvents()
-        
-        # Initialize auto-update system
-        auto_updater = AutoUpdateManager(window)
-        logger.info("Auto-update system initialized")
-        
+        shortcuts.analytics_requested.connect(lambda: window.change_page(8))
+        shortcuts.settings_requested.connect(window.open_settings)
+        shortcuts.optimize_requested.connect(window.show_optimization_page)
+        shortcuts.profile_changed.connect(window.apply_profile)
+
         splash.set_progress(90, "Starting application...")
         app.processEvents()
         
@@ -484,10 +478,10 @@ def main():
         # Show window after brief delay
         QTimer.singleShot(600, fade_and_show)
         
-        logger.info("Application started successfully - v4.0 (Optimized + Improvements)")
+        logger.info("Application started successfully - v%s", VERSION)
         logger.info(f"Memory Manager: {memory_manager.get_memory_stats()}")
         logger.info(f"Adaptive Interval: {adaptive_interval.get_optimal_interval()}s")
-        logger.info("New Features: System Tray, Auto-Update, Keyboard Shortcuts, ML Analytics")
+        logger.info("New Features: System Tray, Keyboard Shortcuts, ML Analytics")
         
         # Run application
         sys.exit(app.exec())
@@ -509,8 +503,7 @@ def main():
         # Cleanup
         performance_monitor.stop()
         cache_factory.clear_all()
-        tray_manager.cleanup()
-        auto_updater.cleanup()
+
         logger.info("Application shutdown complete")
 
 if __name__ == "__main__":

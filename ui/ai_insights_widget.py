@@ -295,7 +295,7 @@ class AIInsightsWidget(QWidget):
         row2.addWidget(self.heatmap_card)
         layout.addLayout(row2)
         
-        # Row 3: Anomaly Detection + Prediction Accuracy
+        # Row 3: Anomaly Detection + Forecast score (100 − 5 × mean error in points)
         row3 = QHBoxLayout()
         row3.setSpacing(16)
         self.anomaly_card = self._create_anomaly_card()
@@ -304,7 +304,7 @@ class AIInsightsWidget(QWidget):
         row3.addWidget(self.accuracy_card)
         layout.addLayout(row3)
         
-        # Row 4: Power Hungry Apps + Risk Factors
+        # Row 4: Highest CPU usage + Risk Factors
         row4 = QHBoxLayout()
         row4.setSpacing(16)
         self.power_apps_card = self._create_power_apps_card()
@@ -352,7 +352,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_prediction_card(self) -> QFrame:
         """Create health prediction card"""
-        card, layout = self._create_card("Health Prediction", "🔮", "#00b4d8")
+        card, layout = self._create_card("Wear estimate · 1 cycle/day", "🔮", "#00b4d8")
         
         # Status badge
         self.health_status = QLabel("Analyzing...")
@@ -389,7 +389,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_score_card(self) -> QFrame:
         """Create energy score card with component breakdown"""
-        card, layout = self._create_card("Energy Score", "⚡", "#4CAF50")
+        card, layout = self._create_card("Estimated energy score", "⚡", "#4CAF50")
         
         # Grade + score row
         grade_row = QHBoxLayout()
@@ -492,7 +492,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_accuracy_card(self) -> QFrame:
         """Create prediction accuracy card"""
-        card, layout = self._create_card("Prediction Accuracy", "📈", "#9C27B0")
+        card, layout = self._create_card("Forecast score (100 − 5 × mean error in points)", "📈", "#9C27B0")
         
         acc_row = QHBoxLayout()
         self.accuracy_value = QLabel("--")
@@ -531,7 +531,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_power_apps_card(self) -> QFrame:
         """Create power hungry apps card"""
-        card, layout = self._create_card("Top Power Apps", "⚡", "#E91E63")
+        card, layout = self._create_card("Highest CPU usage", "⚡", "#E91E63")
         
         self.power_apps_list = QLabel("No data yet — monitoring in progress")
         self.power_apps_list.setFont(QFont("Segoe UI", 10))
@@ -596,6 +596,9 @@ class AIInsightsWidget(QWidget):
         """Update health prediction display"""
         self._health_prediction = prediction
         if not prediction:
+            for label in (self.lifespan_value, self.time_to_80, self.confidence_label, self.wear_rate, self.health_status):
+                label.setText("N/A")
+            self.risk_list.setText("Measured capacity and cycle count required.")
             return
         
         lifespan = prediction.get("estimated_lifespan_years", 0)
@@ -605,7 +608,7 @@ class AIInsightsWidget(QWidget):
         self.time_to_80.setText(f"{months_to_80:.0f} mo" if months_to_80 > 0 else "Below 80%")
         
         confidence = prediction.get("confidence", 0)
-        self.confidence_label.setText(f"{confidence*100:.0f}%")
+        self.confidence_label.setText(f"{confidence*100:.0f}% heuristic")
         
         wear_rate = prediction.get("monthly_degradation", 0)
         self.wear_rate.setText(f"{wear_rate:.2f}%/mo" if wear_rate is not None else "--")
@@ -644,6 +647,11 @@ class AIInsightsWidget(QWidget):
         """Update energy score with component breakdown"""
         self._energy_score = score
         if not score:
+            self.grade_label.setText("—")
+            self.score_percent.setText("N/A")
+            self.score_bars.set_data([])
+            self.score_summary.setText("Insufficient battery measurements")
+            self.recommendations_list.clear()
             return
         
         grade = score.get("grade", "--")
@@ -666,7 +674,7 @@ class AIInsightsWidget(QWidget):
             self.score_summary.setText(summary)
         
         # Component breakdown bars
-        components = score.get("components", {})
+        components = score.get("components", score.get("breakdown", {}))
         if isinstance(components, dict):
             bar_data = []
             component_colors = {
@@ -686,7 +694,7 @@ class AIInsightsWidget(QWidget):
                         component_colors.get(key, "#00b4d8")
                     ))
                 elif isinstance(val, (int, float)):
-                    bar_data.append((key.replace("_", " ").title()[:12], val, 30, component_colors.get(key, "#00b4d8")))
+                    bar_data.append((key.replace("_", " ").title()[:12], val, 100, component_colors.get(key, "#00b4d8")))
             if bar_data:
                 self.score_bars.set_data(bar_data)
         
@@ -732,7 +740,7 @@ class AIInsightsWidget(QWidget):
                 padding: 12px 16px; border-radius: 10px;
                 border: 1px solid rgba(76, 175, 80, 0.3);
             """)
-            self.anomaly_health.setText("System health: Excellent")
+            self.anomaly_health.setText("Available sensors only")
     
     def update_trend(self, battery_values: list, trend_prediction=None):
         """Update trend sparkline and info"""
@@ -803,7 +811,7 @@ class AIInsightsWidget(QWidget):
         completed = accuracy_data.get("completed_predictions", 0)
         avg_error = accuracy_data.get("avg_error", 0)
         
-        self.accuracy_value.setText(f"{acc:.0f}%")
+        self.accuracy_value.setText(f"{acc:.0f}%" if completed else "—")
         self.accuracy_rating.setText(rating)
         self.accuracy_bar.setValue(int(acc))
         

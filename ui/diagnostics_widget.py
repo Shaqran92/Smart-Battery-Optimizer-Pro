@@ -346,26 +346,16 @@ class DiagnosticsWidget(QWidget):
         self.status_label.setStyleSheet(f"color: {color}; background: transparent;")
 
     def generate_battery_report(self):
-        try:
-            report_path = os.path.expanduser("~/battery-report.html")
-            result = subprocess.run(
-                ["powercfg", "/batteryreport", "/output", report_path],
-                capture_output=True, text=True, timeout=15
-            )
-            if result.returncode == 0:
-                self.battery_report_text.setPlainText(
-                    f"✅ Battery report generated successfully!\n\n"
-                    f"Location: {report_path}\n\n"
-                    f"The report has been saved as an HTML file.\n"
-                    f"Open it in your browser for full details.\n\n"
-                    f"{result.stdout}"
-                )
-                import webbrowser
-                webbrowser.open(report_path)
-            else:
-                self.battery_report_text.setPlainText(f"❌ Failed to generate report.\n{result.stderr}\n\nTry running as administrator.")
-        except Exception as e:
-            self.battery_report_text.setPlainText(f"❌ Error: {e}\n\nTry running as administrator.")
+        from utils.thread_pool import thread_pool
+        import webbrowser
+        report_path = os.path.expanduser("~/battery-report.html")
+        self.battery_report_text.setPlainText("Generating report…")
+        def ready(result):
+            self.battery_report_text.setPlainText(f"Report saved to {report_path}")
+            webbrowser.open(report_path)
+        thread_pool.run_async(subprocess.run, ["powercfg", "/batteryreport", "/output", report_path],
+                              capture_output=True, text=True, timeout=15, check=True, creationflags=0x08000000,
+                              on_result=ready, on_error=self.battery_report_text.setPlainText)
 
     def _load_logs(self):
         from pathlib import Path
@@ -380,8 +370,6 @@ class DiagnosticsWidget(QWidget):
 
         if not lines:
             lines = [
-                f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] INFO: Application started",
-                f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] INFO: Battery monitoring active",
                 f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] INFO: No log files found in {log_dir}",
             ]
         self._all_logs = lines

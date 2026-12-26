@@ -277,7 +277,7 @@ class BatteryTimelineWidget(QWidget):
     def add_event(self, event):
         """Add a single event to the timeline"""
         self._events.append(event)
-        self.set_events(self._events)
+        self.set_events(self._events[-500:])
     
     def set_battery_health(self, battery_health):
         """Set battery health reference for event generation"""

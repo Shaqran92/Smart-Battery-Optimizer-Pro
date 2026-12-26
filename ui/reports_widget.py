@@ -70,6 +70,16 @@ class ReportsWidget(QWidget):
             ("🔋 Battery Health", self.generate_health_report),
             ("⚡ Performance", self.generate_performance_report),
             ("📊 Weekly Summary", self.generate_weekly_report),
+        ]:
+            btn = AnimatedButton(text)
+            btn.setFixedHeight(36)
+            btn.clicked.connect(handler)
+            btn_row.addWidget(btn)
+        gen_layout.addLayout(btn_row)
+        btn_row = QHBoxLayout()
+        for text, handler in [
+            ("Battery trends", self.show_trends),
+            ("Save diagnostics", self.export_diagnostics),
             ("Export JSON", self.export_all_json),
             ("Export CSV", self.export_csv),
         ]:
@@ -200,18 +210,66 @@ class ReportsWidget(QWidget):
         (self.reports_dir / filename).write_text(json.dumps(data, indent=2))
         self._refresh_report_list()
 
+    def show_trends(self):
+        from src.insights import summarize
+
+        repository = self.window().battery_health.repository
+        if repository is None:
+            self.preview_text.setPlainText("Battery history unavailable.")
+            return
+        try:
+            data = summarize(repository.db)
+        except Exception:
+            logger.exception("Could not read battery trends")
+            self.preview_text.setPlainText("Could not read battery history.")
+            return
+        lines = [
+            f"Battery trends across {data['windows']} unplugged intervals of at least 15 minutes",
+            "Rates are percentage points per hour. Workload and brightness can affect comparisons.",
+        ]
+        rate = data["forecast_points_per_hour"]
+        error = data["mean_absolute_error"]
+        change = data["health_change_points"]
+        lines.append(f"Expected drain at recent usage   {rate:.2f}" if rate is not None else "Forecast needs four intervals.")
+        if error is not None:
+            lines.append(f"Mean absolute error   {error:.2f} across {data['evaluations']} later intervals")
+        lines.append(f"Health change   {change:+.2f} points" if change is not None else "Health trend needs 30 days with the same design capacity.")
+        lines.append("Observed Windows plans with four or more intervals")
+        for name, values in data["plans"].items():
+            lines.append(f"{name}   {values['points_per_hour']:.2f}   ({values['windows']} intervals)")
+        self.preview_text.setPlainText("\n".join(lines))
+
+    def export_diagnostics(self):
+        from src.diagnostics import environment_report
+
+        path, _ = QFileDialog.getSaveFileName(self, "Save diagnostics", "diagnostics.json", "JSON (*.json)")
+        if path:
+            try:
+                report = environment_report(self.window().battery_health.repository)
+                contents = json.dumps(report, indent=2)
+                Path(path).write_text(contents, encoding="utf-8")
+                self.preview_text.setPlainText(contents)
+            except Exception as error:
+                QMessageBox.warning(self, "Diagnostics", str(error))
+
     def generate_weekly_report(self):
-        data = self._get_battery_data()
-        report_text = "=== Weekly Summary ===\n"
-        report_text += f"Generated: {data['generated_at']}\n\n"
-        report_text += f"Current Battery: {data['battery'].get('percent', '--')}%\n"
-        report_text += f"Charging: {'Yes' if data['battery'].get('power_plugged') else 'No'}\n"
-        report_text += f"CPU Load: {data['system'].get('cpu_percent', 0)}%\n"
-        report_text += f"Memory: {data['system'].get('memory_percent', 0)}%\n"
-        self.preview_text.setPlainText(report_text)
-        filename = f"weekly_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-        (self.reports_dir / filename).write_text(json.dumps(data, indent=2))
-        self._refresh_report_list()
+        now = datetime.now()
+        try:
+            repository = self.window().battery_health.repository
+            if repository is None:
+                raise RuntimeError("History unavailable")
+            days = repository.weekly_summary(now)
+            if not days:
+                self.preview_text.setPlainText("No battery samples in the last seven days.")
+                return
+            data = {"generated_at": now.isoformat(), "period_days": 7, "daily_samples": days}
+            self.preview_text.setPlainText("Weekly battery summary\n" + "\n".join(
+                f"{row['day']}   {row['minimum']}–{row['maximum']}%   Mean {row['average']}% ({row['samples']} samples)" for row in days))
+            filename = now.strftime("weekly_%Y%m%d_%H%M%S.json")
+            (self.reports_dir / filename).write_text(json.dumps(data, indent=2))
+            self._refresh_report_list()
+        except Exception as error:
+            QMessageBox.warning(self, "Report unavailable", str(error))
 
     def export_all_json(self):
         data = self._get_battery_data()

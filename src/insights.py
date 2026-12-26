@@ -1,0 +1,71 @@
+"""Bounded local discharge analysis shared by the desktop and API."""
+
+from collections import defaultdict
+from datetime import datetime
+from statistics import median, mean
+
+
+def discharge_windows(rows):
+    """Non-overlapping windows reduce noise from whole-percent readings."""
+    start = previous = None
+    for row in rows:
+        if row["power_plugged"]:
+            start = previous = None
+            continue
+        now = datetime.fromisoformat(row["timestamp"])
+        if (
+            previous is None
+            or not 0 < (now - previous[0]).total_seconds() <= 600
+            or row["percent"] > previous[1]
+            or row["power_plan"] != previous[2]
+        ):
+            start = (now, row["percent"])
+        previous = (now, row["percent"], row["power_plan"])
+        if start is None:
+            continue
+        seconds = (now - start[0]).total_seconds()
+        if seconds >= 900:
+            yield row["power_plan"], (start[1] - row["percent"]) * 3600 / seconds
+            start = (now, row["percent"])
+
+
+def summarize(db):
+    rows = db.fetch_all("""SELECT timestamp, percent, power_plugged, power_plan
+           FROM battery_states ORDER BY timestamp DESC, id DESC LIMIT 5000""")
+    rates: list[float] = []
+    plans: dict[str, list[float]] = defaultdict(list)
+    errors = []
+    for plan, rate in discharge_windows(reversed(rows)):
+        if len(rates) >= 4:
+            errors.append(abs(rate - median(rates[-20:])))
+        rates.append(rate)
+        if plan:
+            plans[plan].append(rate)
+
+    health = db.fetch_all(
+        """SELECT timestamp, health_percent, design_capacity FROM health_metrics
+           ORDER BY timestamp DESC, id DESC LIMIT 365"""
+    )
+    change = None
+    if health and all(
+        h["design_capacity"] == health[0]["design_capacity"] for h in health
+    ):
+        span = datetime.fromisoformat(health[0]["timestamp"]) - datetime.fromisoformat(
+            health[-1]["timestamp"]
+        )
+        if span.days >= 30:
+            change = round(
+                health[0]["health_percent"] - health[-1]["health_percent"], 2
+            )
+    return {
+        "windows": len(rates),
+        "forecast_points_per_hour": median(rates[-20:]) if len(rates) >= 4 else None,
+        "mean_absolute_error": round(mean(errors), 2) if errors else None,
+        "evaluations": len(errors),
+        "health_change_points": change,
+        "plans": {
+            name: {"windows": len(values), "points_per_hour": round(mean(values), 2)}
+            for name, values in plans.items()
+            if len(values) >= 4
+        },
+    }

@@ -2,6 +2,7 @@
 # Handles automatic update checking and installation
 
 import logging
+from src.version import VERSION
 from typing import Optional, Callable
 from dataclasses import dataclass
 
@@ -20,7 +21,7 @@ class UpdateInfo:
 class AutoUpdateManager:
     """Manages automatic updates for the application"""
     
-    CURRENT_VERSION = "4.0.0"
+    CURRENT_VERSION = VERSION
     UPDATE_CHECK_URL = "https://api.github.com/repos/example/battery-optimizer/releases/latest"
     
     def __init__(self, main_window=None):
@@ -48,7 +49,7 @@ class AutoUpdateManager:
         try:
             logger.info(f"Downloading update {update.version}...")
             # Download logic would go here
-            return True
+            return False
         except Exception as e:
             logger.error(f"Download failed: {e}")
             return False
@@ -58,7 +59,7 @@ class AutoUpdateManager:
         try:
             logger.info(f"Installing update {update.version}...")
             # Install logic would go here
-            return True
+            return False
         except Exception as e:
             logger.error(f"Installation failed: {e}")
             return False

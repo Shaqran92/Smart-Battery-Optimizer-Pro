@@ -4,8 +4,10 @@
 
 <h1 align="center">Smart Battery Optimizer Pro</h1>
 
+[4.1.0 release notes, verification results and known limits](VERIFICATION.md)
+
 <p align="center">
-  <strong>AI-Powered Battery Management & Optimization System for Windows</strong>
+  <strong>Battery monitoring and power management for Windows</strong>
 </p>
 
 <p align="center">
@@ -19,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.0.0-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-4.1.0-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/python-3.9%20|%203.10%20|%203.11%20|%203.12+-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python" />
   <img src="https://img.shields.io/badge/PyQt6-6.6+-41CD52?style=flat-square&logo=qt&logoColor=white" alt="PyQt6" />
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License" />
@@ -258,8 +260,6 @@ python main.py
 # Using the included PyInstaller spec
 pyinstaller SmartBatteryOptimizer.spec
 
-# Or build manually
-pyinstaller --onefile --windowed --icon=app_icon.ico --name="SmartBatteryOptimizer" main.py
 ```
 
 The compiled executable will be in the `dist/` directory.
@@ -276,7 +276,7 @@ pyinstaller SmartBatteryOptimizer.spec
 iscc setup.iss
 ```
 
-The installer will be output to `installer_output/SmartBatteryOptimizer_Setup_v4.0.0.exe`.
+The installer will be output to `installer_output/SmartBatteryOptimizer_Setup_v4.1.0.exe`.
 
 ---
 

@@ -1,7 +1,4 @@
 {
-  "version": "4.0.0",
-  "date": "2024-01-11",
-  "changelog": "\n        <h3>Version 4.0.0 - Production Edition</h3>\n        <h4>New Features:</h4>\n        <ul>\n            <li>\u2713 System Tray Integration</li>\n            <li>\u2713 Auto-Update System</li>\n            <li>\u2713 Advanced Analytics with Predictions</li>\n            <li>\u2713 System Health Dashboard</li>\n            <li>\u2713 Real-time Graph Visualizations</li>\n            <li>\u2713 Per-App Power Usage Monitoring</li>\n            <li>\u2713 Keyboard Shortcuts</li>\n            <li>\u2713 Enhanced Configuration System</li>\n        </ul>\n        <h4>Performance Improvements:</h4>\n        <ul>\n            <li>60% reduction in memory usage</li>\n            <li>65% reduction in CPU usage</li>\n            <li>85-90% reduction in system calls</li>\n            <li>30% faster startup time</li>\n        </ul>\n        <h4>Bug Fixes:</h4>\n        <ul>\n            <li>Fixed splash screen animation issues</li>\n            <li>Improved error handling on low-spec machines</li>\n            <li>Enhanced thread safety</li>\n        </ul>\n        ",
-  "download_url": "https://github.com/battery-optimizer/releases/download/v4.0.0/SmartBatteryOptimizer-4.0.0.exe",
-  "file_hash": "abc123def456"
+  "version": "4.1.0",
+  "changelog": "Improved battery history, diagnostics, settings recovery and keyboard navigation."
 }

@@ -3,10 +3,14 @@
 ; Creates a professional Windows installer with wizard
 
 #define MyAppName "Smart Battery Optimizer Pro"
-#define MyAppVersion "4.0.0"
+#ifndef MyAppVersion
+#define MyAppVersion "4.1.0"
+#endif
+#ifndef AppSource
+#define AppSource "dist\SmartBatteryOptimizer.exe"
+#endif
 #define MyAppPublisher "Battery Optimizer"
 #define MyAppExeName "SmartBatteryOptimizer.exe"
-#define MyAppURL "https://github.com/battery-optimizer"
 
 [Setup]
 ; App identity
@@ -15,9 +19,6 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-AppPublisherURL={#MyAppURL}
-AppSupportURL={#MyAppURL}
-AppUpdatesURL={#MyAppURL}
 
 ; Install directories
 DefaultDirName={autopf}\{#MyAppName}
@@ -31,7 +32,7 @@ SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 ; Compression
-Compression=lzma2/ultra64
+Compression=lzma2/fast
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 
@@ -60,7 +61,7 @@ Name: "startupentry"; Description: "Launch at Windows startup"; GroupDescription
 
 [Files]
 ; Single standalone EXE from PyInstaller --onefile build
-Source: "dist\SmartBatteryOptimizer.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppSource}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; Start Menu
@@ -77,11 +78,6 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 ; Launch after install
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
-
-[UninstallDelete]
-; Clean up config/log files on uninstall
-Type: filesandordirs; Name: "{localappdata}\SmartBatteryOptimizer"
-Type: filesandordirs; Name: "{%USERPROFILE}\.battery_optimizer"
 
 [Code]
 // Show a custom welcome message

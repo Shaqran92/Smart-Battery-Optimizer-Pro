@@ -429,10 +429,15 @@ class SystemMonitorUI(QMainWindow):
             logger.error(f"Failed to update resources: {e}")
     
     def update_process_tables(self):
-        """Update all process tables"""
+        if getattr(self, "pending", False):
+            return
+        from utils.thread_pool import thread_pool
+        self.pending = True
+        thread_pool.run_async(self.process_manager.get_all_processes, force_refresh=True,
+                              on_result=self.show_processes, on_complete=lambda: setattr(self, "pending", False))
+
+    def show_processes(self, processes):
         try:
-            processes = self.process_manager.get_all_processes(force_refresh=True)
-            
             # Update each table
             self.populate_table(self.user_table, processes["user"])
             self.populate_table(self.background_table, processes["background"])

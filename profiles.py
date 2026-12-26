@@ -68,8 +68,8 @@ class BatteryProfile:
         elif profile_name in self.custom_profiles:
             return self.custom_profiles[profile_name]
         else:
-            logger.warning(f"Profile '{profile_name}' not found, using balanced")
-            return self.BUILT_IN_PROFILES["balanced"]
+            logger.warning(f"Profile '{profile_name}' not found")
+            return None
     
     def set_profile(self, profile_name):
         """Set current profile"""

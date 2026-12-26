@@ -3,15 +3,15 @@ from .database import (
     DatabaseManager,
     SQLiteBatteryRepository,
     SQLiteHealthRepository,
-    SQLiteOptimizationRepository
+    SQLiteOptimizationRepository,
 )
 from .ml import SimpleMLPredictor, EnergyScoreCalculator
 
 __all__ = [
     "DatabaseManager",
     "SQLiteBatteryRepository",
-    "SQLiteHealthRepository", 
+    "SQLiteHealthRepository",
     "SQLiteOptimizationRepository",
     "SimpleMLPredictor",
-    "EnergyScoreCalculator"
+    "EnergyScoreCalculator",
 ]

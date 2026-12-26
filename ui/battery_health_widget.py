@@ -17,7 +17,7 @@ class BatteryHealthWidget(QWidget):
         super().__init__(parent)
         self.battery_health_manager = battery_health_manager
         self.init_ui()
-        self.start_updates()
+        self.update_health_data()
     
     def init_ui(self):
         """Initialize UI"""
@@ -211,64 +211,25 @@ class BatteryHealthWidget(QWidget):
         card.setLayout(layout)
         return card
     
-    def start_updates(self):
-        """Start periodic updates"""
-        self.update_timer = QTimer()
-        self.update_timer.timeout.connect(self.update_health_data)
-        self.update_timer.start(10000)  # Update every 10 seconds
-        
-        # Initial update
-        self.update_health_data()
-    
-    def update_health_data(self):
-        """Update health data"""
-        try:
-            metrics = self.battery_health_manager.get_health_metrics()
-            if metrics:
-                self.health_card.setValue(f"{metrics.get('health_percent', 100):.1f}", "%")
-                self.design_capacity_card.setValue(metrics.get('design_capacity', 0), "mWh")
-                self.full_capacity_card.setValue(metrics.get('full_charge_capacity', 0), "mWh")
-                self.cycle_card.setValue(metrics.get('cycle_count', 0), "cycles")
-                self.wear_card.setValue(f"{metrics.get('wear_level', 0):.1f}", "%")
-                
-                # Update charge and discharge rates
-                charge_rate = metrics.get('charge_rate', 0)
-                discharge_rate = metrics.get('discharge_rate', 0)
-                self.charge_rate_card.setValue(f"{charge_rate:.1f}", "W")
-                self.discharge_rate_card.setValue(f"{discharge_rate:.1f}", "W")
-                
-                # Update temperature
-                temp = metrics.get('temperature')
-                if temp is not None and temp != 0:
-                    self.temp_card.setValue(f"{temp:.1f}", "°C")
-                else:
-                    # Try direct temperature method as fallback
-                    direct_temp = self.battery_health_manager.get_cpu_temperature()
-                    if direct_temp is not None and direct_temp != 0:
-                        self.temp_card.setValue(f"{direct_temp:.1f}", "°C")
-                    else:
-                        self.temp_card.setValue("N/A", "")
-                
-                # Update health pie chart
-                self.health_chart.update_health(
-                    metrics.get('health_percent', 100),
-                    metrics.get('design_capacity', 0),
-                    metrics.get('full_charge_capacity', 0)
-                )
-                
-                # Update history chart
-                history = self.battery_health_manager.history.get("records", [])
-                if history:
-                    self.history_chart.update_chart(history[-100:])
-        
-        except Exception as e:
-            logger.error(f"Failed to update health data: {e}")
-    
+    def update_health_data(self, metrics=None):
+        metrics = metrics or {}
+        for card, key, unit in (
+            (self.health_card, "health_percent", "%"), (self.design_capacity_card, "design_capacity", "mWh"),
+            (self.full_capacity_card, "full_charge_capacity", "mWh"), (self.cycle_card, "cycle_count", "cycles"),
+            (self.wear_card, "wear_level", "%"), (self.charge_rate_card, "charge_rate", "W"),
+            (self.discharge_rate_card, "discharge_rate", "W est."), (self.temp_card, "temperature", "°C")
+        ):
+            value = metrics.get(key)
+            card.setValue(f"{value:g}" if value is not None else "N/A", unit if value is not None else "")
+        available = metrics.get("health_percent") is not None
+        self.health_chart.setVisible(available)
+        if available:
+            self.health_chart.update_health(metrics["health_percent"], metrics["design_capacity"], metrics["full_charge_capacity"])
+        self.history_chart.update_chart(self.battery_health_manager.history["records"][-100:])
+
     def refresh_health_data(self):
-        """Force refresh health data"""
-        self.battery_health_manager.record_battery_state()
-        self.update_health_data()
-    
+        self.window().monitor_battery()
+
     def export_battery_report(self):
         """Export battery report"""
         from PyQt6.QtWidgets import QFileDialog, QMessageBox
@@ -279,21 +240,12 @@ class BatteryHealthWidget(QWidget):
         )
         
         if filepath:
-            try:
-                CREATE_NO_WINDOW = 0x08000000
-                # Generate Windows battery report
-                result = subprocess.run(
-                    ["powercfg", "/batteryreport", "/output", filepath],
-                    capture_output=True, text=True, timeout=30,
-                    creationflags=CREATE_NO_WINDOW
-                )
-                if result.returncode == 0:
-                    QMessageBox.information(self, "Success", f"Battery report exported to:\n{filepath}")
-                else:
-                    QMessageBox.warning(self, "Error", "Failed to generate battery report")
-            except Exception as e:
-                QMessageBox.warning(self, "Error", f"Failed to export: {str(e)}")
-    
+            from utils.thread_pool import thread_pool
+            thread_pool.run_async(subprocess.run, ["powercfg", "/batteryreport", "/output", filepath],
+                capture_output=True, text=True, timeout=30, check=True, creationflags=0x08000000,
+                on_result=lambda result: QMessageBox.information(self, "Exported", filepath),
+                on_error=lambda error: QMessageBox.warning(self, "Export failed", error))
+
     def calibrate_battery(self):
         """Show battery calibration instructions"""
         from PyQt6.QtWidgets import QMessageBox

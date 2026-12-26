@@ -19,34 +19,33 @@ class BatteryHealth:
     # Cache windows battery report to avoid repeated subprocess calls
     _windows_battery_cache = None
     _cache_time = None
-    _cache_ttl = 30  # 30 seconds for more responsive updates
+    _cache_ttl = 3600
     
     def __init__(self):
         self.history_file = Path.home() / ".battery_optimizer" / "battery_history.json"
         self.history_file.parent.mkdir(parents=True, exist_ok=True)
-        self.history = self.load_history()
-        self._last_percent = None
         self._lock = threading.RLock()
-    
-    def load_history(self):
-        """Load battery history from file"""
+        self.history = {"records": [], "cycles": 0}
+        self.repository = None
         try:
-            if self.history_file.exists():
-                with open(self.history_file, 'r') as f:
-                    return json.load(f)
-            return {"records": [], "cycles": 0}
-        except Exception as e:
-            logger.error(f"Failed to load battery history: {e}")
-            return {"records": [], "cycles": 0}
-    
-    def save_history(self):
-        """Save battery history to file"""
-        try:
-            with open(self.history_file, 'w') as f:
-                json.dump(self.history, f, indent=4)
-        except Exception as e:
-            logger.error(f"Failed to save battery history: {e}")
-    
+            from src.infrastructure.database import DatabaseManager, SQLiteBatteryRepository
+            self.repository = SQLiteBatteryRepository(DatabaseManager())
+            self.repository.import_history(self.history_file)
+            self.history["records"] = self.repository.recent_records()
+        except Exception:
+            logger.exception("History unavailable")
+
+    def clear_history(self):
+        with self._lock:
+            if self.repository is None:
+                raise RuntimeError("History unavailable")
+            self.history_file.unlink(missing_ok=True)
+            with self.repository.db.get_connection() as conn:
+                conn.execute("DELETE FROM battery_states")
+                conn.execute("DELETE FROM health_metrics")
+                conn.execute("DELETE FROM predictions")
+            self.history["records"].clear()
+
     def get_battery_info(self):
         """Get comprehensive battery information"""
         try:
@@ -83,137 +82,24 @@ class BatteryHealth:
                 return BatteryHealth._windows_battery_cache
         
         try:
-            # Create temp file for battery report
-            with tempfile.NamedTemporaryFile(mode='w', suffix='.xml', delete=False) as tmp:
-                temp_file = tmp.name
-            
-            # Run powercfg to get battery report to file
-            result = subprocess.run(
-                ["powercfg", "/batteryreport", "/output", temp_file, "/xml"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                creationflags=CREATE_NO_WINDOW
-            )
-            
-            if result.returncode != 0:
-                logger.warning(f"powercfg error: {result.stderr}")
-                return {}
-            
-            # Read the generated XML file
-            try:
-                with open(temp_file, 'r', encoding='utf-8-sig', errors='ignore') as f:
-                    data = f.read()
-            finally:
-                # Clean up temp file
-                try:
-                    import os
-                    os.remove(temp_file)
-                except:
-                    pass
-            
+            with tempfile.TemporaryDirectory() as directory:
+                report = Path(directory) / "battery.xml"
+                subprocess.run(
+                    ["powercfg", "/batteryreport", "/output", str(report), "/xml"],
+                    capture_output=True, check=True, timeout=10, creationflags=CREATE_NO_WINDOW
+                )
+                from xml.etree import ElementTree
+                root = ElementTree.parse(report).getroot()
             info = {}
-            
-            # Extract design capacity (in mWh)
-            match = re.search(r'<DesignCapacity>(\d+)</DesignCapacity>', data)
-            if match:
-                try:
-                    info["design_capacity"] = int(match.group(1))
-                except:
-                    pass
-            
-            # Extract full charge capacity (in mWh)
-            match = re.search(r'<FullChargeCapacity>(\d+)</FullChargeCapacity>', data)
-            if match:
-                try:
-                    info["full_charge_capacity"] = int(match.group(1))
-                except:
-                    pass
-            
-            # Extract cycle count - multiple fallbacks
-            cycle_count = 0
-            
-            # Try CycleCount tag first
-            match = re.search(r'<CycleCount>(\d+)</CycleCount>', data)
-            if match:
-                try:
-                    cycle_count = int(match.group(1))
-                except:
-                    pass
-            
-            # Try alternate tags if not found
-            if cycle_count == 0:
-                match = re.search(r'<CycleCountLifeTime>(\d+)</CycleCountLifeTime>', data)
-                if match:
-                    try:
-                        cycle_count = int(match.group(1))
-                    except:
-                        pass
-            
-            # If still 0, try to estimate from wear level (health degradation)
-            # More realistic formula: ~500 cycles = ~20% degradation for typical Li-ion
-            if cycle_count == 0 and "design_capacity" in info and "full_charge_capacity" in info:
-                if info["design_capacity"] > 0 and info["full_charge_capacity"] > 0:
-                    health_percent = (info["full_charge_capacity"] / info["design_capacity"]) * 100
-                    degradation_percent = 100 - health_percent
-                    # Realistic estimation: ~25 cycles per 1% degradation
-                    estimated_cycles = int(degradation_percent * 25)
-                    cycle_count = max(0, min(estimated_cycles, 2000))  # Cap at 2000
-            
-            info["cycle_count"] = max(0, cycle_count)
-            
-            # Calculate health percentage from actual vs design capacity
-            if "design_capacity" in info and "full_charge_capacity" in info:
-                if info["design_capacity"] > 0:
-                    info["health_percent"] = round(
-                        (info["full_charge_capacity"] / info["design_capacity"]) * 100, 1
-                    )
-                else:
-                    info["health_percent"] = 100
-            elif "design_capacity" in info:
-                # Use design capacity as baseline if no full charge capacity
-                info["health_percent"] = 100
-            
-            # Calculate charge and discharge rates (stable fixed values)
-            battery = psutil.sensors_battery()
-            if battery:
-                current_percent = battery.percent
-                
-                if "full_charge_capacity" in info:
-                    if battery.power_plugged:
-                        # Charging: Consistent rate based on battery level
-                        if current_percent < 20:
-                            info["charge_rate"] = 25.0
-                        elif current_percent < 50:
-                            info["charge_rate"] = 20.0
-                        elif current_percent < 80:
-                            info["charge_rate"] = 15.0
-                        else:
-                            info["charge_rate"] = 8.0
-                        info["discharge_rate"] = 0.0
-                    else:
-                        # Discharging: Calculate based on time remaining
-                        secsleft = battery.secsleft
-                        if secsleft and secsleft > 0 and secsleft < 100000:
-                            # Calculate power from time remaining and capacity
-                            hours_left = secsleft / 3600.0
-                            current_mwh = (current_percent / 100.0) * info["full_charge_capacity"]
-                            if hours_left > 0:
-                                discharge_w = current_mwh / hours_left / 1000.0  # Convert mWh to W
-                                info["discharge_rate"] = round(max(3.0, min(25.0, discharge_w)), 1)
-                            else:
-                                info["discharge_rate"] = 10.0
-                        else:
-                            # Fallback: Estimate 10W average discharge
-                            info["discharge_rate"] = 10.0
-                        info["charge_rate"] = 0.0
-                else:
-                    info["charge_rate"] = 0.0
-                    info["discharge_rate"] = 0.0
-            else:
-                info["charge_rate"] = 0.0
-                info["discharge_rate"] = 0.0
-            
+            for tag, key in (("DesignCapacity", "design_capacity"), ("FullChargeCapacity", "full_charge_capacity"),
+                             ("CycleCount", "cycle_count"), ("CycleCountLifeTime", "cycle_count")):
+                node = root.find(f".//{{*}}{tag}")
+                if node is not None and node.text and node.text.strip().isdigit():
+                    info.setdefault(key, int(node.text))
+            design = info.get("design_capacity")
+            full = info.get("full_charge_capacity")
+            if design and full:
+                info["health_percent"] = round(min(100, full / design * 100), 1)
             # Cache the result
             BatteryHealth._windows_battery_cache = info
             BatteryHealth._cache_time = current_time
@@ -221,79 +107,64 @@ class BatteryHealth:
             logger.debug(f"Battery report data: {info}")
             return info
         except Exception as e:
-            logger.error(f"Failed to get Windows battery report: {e}", exc_info=True)
+            BatteryHealth._windows_battery_cache = {}
+            BatteryHealth._cache_time = current_time - self._cache_ttl + 60
+            logger.warning("Windows battery report unavailable: %s", e)
             return {}
     
-    def record_battery_state(self):
-        """Record current battery state - with deduplication"""
-        info = self.get_battery_info()
-        if info:
-            # Avoid recording duplicate states
-            if self._last_percent != info.get("percent"):
-                self.history["records"].append(info)
-                self._last_percent = info.get("percent")
-                
-                # Keep only last 500 records for low-spec machines (was 1000)
-                if len(self.history["records"]) > 500:
-                    self.history["records"] = self.history["records"][-500:]
-                
-                self.save_history()
-    
-    def get_health_metrics(self):
-        """Calculate battery health metrics with REAL-TIME charge/discharge rates"""
-        info = self.get_battery_info()
+    def record_battery_state(self, info=None):
+        info = info or self.get_battery_info()
+        if not info:
+            return
+        with self._lock:
+            records = self.history["records"]
+            if records:
+                previous = records[-1]
+                elapsed = datetime.fromisoformat(info["timestamp"]) - datetime.fromisoformat(previous["timestamp"])
+                if elapsed.total_seconds() < 300 and all(previous[k] == info[k] for k in ("percent", "power_plugged")) and previous.get("power_plan") == info.get("power_plan"):
+                    return
+            if self.repository:
+                try:
+                    self.repository.save_record(info)
+                    if info.get("health_percent") is not None:
+                        from src.domain.entities import HealthMetrics
+                        from src.infrastructure.database import SQLiteHealthRepository
+                        health = SQLiteHealthRepository(self.repository.db)
+                        previous = health.get_latest_metrics()
+                        if not previous or previous.timestamp.date() != datetime.now().date() or (
+                                previous.full_charge_capacity != info["full_charge_capacity"] or
+                                previous.cycle_count != info.get("cycle_count")):
+                            health.save_metrics(HealthMetrics(info["design_capacity"], info["full_charge_capacity"],
+                                info.get("cycle_count"), info["health_percent"], round(100 - info["health_percent"], 1)))
+                except Exception:
+                    logger.exception("Could not persist sample")
+            records.append(info)
+            del records[:-500]
+
+    def get_health_metrics(self, info=None):
+        info = info or self.get_battery_info()
         if not info:
             return None
-        
-        # Always get fresh battery state for charge/discharge rates
-        battery = psutil.sensors_battery()
-        charge_rate = 0.0
-        discharge_rate = 0.0
-        
-        if battery:
-            full_charge_capacity = info.get("full_charge_capacity", 0)
-            current_percent = battery.percent
-            
-            if full_charge_capacity > 0:
-                if battery.power_plugged:
-                    # Charging: Calculate rate based on battery level
-                    if current_percent < 20:
-                        charge_rate = 25.0
-                    elif current_percent < 50:
-                        charge_rate = 20.0
-                    elif current_percent < 80:
-                        charge_rate = 15.0
-                    else:
-                        charge_rate = 8.0
-                    discharge_rate = 0.0
-                else:
-                    # Discharging: Calculate from time remaining
-                    secsleft = battery.secsleft
-                    if secsleft and secsleft > 0 and secsleft < 100000:
-                        hours_left = secsleft / 3600.0
-                        current_mwh = (current_percent / 100.0) * full_charge_capacity
-                        if hours_left > 0:
-                            discharge_w = current_mwh / hours_left / 1000.0
-                            discharge_rate = round(max(3.0, min(25.0, discharge_w)), 1)
-                        else:
-                            discharge_rate = 10.0
-                    else:
-                        discharge_rate = 10.0
-                    charge_rate = 0.0
-        
+        health = info.get("health_percent")
+        plugged = info["power_plugged"]
+        full = info.get("full_charge_capacity")
+        seconds = info.get("secsleft")
+        watts = None
+        if not plugged and full and seconds and seconds > 0:
+            watts = full / 1000 * info["percent"] / 100 * 3600 / seconds
         metrics = {
-            "current_percent": info.get("percent", 0),
-            "is_charging": battery.power_plugged if battery else False,
-            "design_capacity": info.get("design_capacity", 0),
-            "full_charge_capacity": info.get("full_charge_capacity", 0),
-            "health_percent": info.get("health_percent", 100),
-            "cycle_count": info.get("cycle_count", 0),
-            "wear_level": round(max(0, min(100, 100 - info.get("health_percent", 100))), 1),
-            "charge_rate": charge_rate,
-            "discharge_rate": discharge_rate,
-            "temperature": self.get_cpu_temperature()
+            **info,
+            "current_percent": info["percent"],
+            "is_charging": plugged and info["percent"] < 100,
+            "health_percent": health,
+            "wear_level": round(100 - health, 1) if health is not None else None,
+            "cycle_count": info.get("cycle_count"),
+            "charge_rate": None,
+            "discharge_rate": watts,
+            "discharge_source": "Estimated from OS runtime and full capacity" if watts is not None else None,
+            "temperature": None,
         }
-        
+
         # Add time estimates
         secsleft = info.get("secsleft")
         if secsleft and secsleft not in [psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN]:
@@ -329,22 +200,6 @@ class BatteryHealth:
         return temp_result
     
     def _get_cpu_temperature_uncached(self):
-        # Method 1: Try Windows Registry (Direct chip reading)
-        try:
-            import winreg
-            try:
-                reg_key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"Hardware\ACPI\Thermal\TZ00\SETPOINT")
-                value, regtype = winreg.QueryValueEx(reg_key, "")
-                if value:
-                    temp = (int(value) - 2732) / 10.0
-                    if 0 <= temp <= 150:
-                        logger.debug(f"Temperature from Registry: {temp}°C")
-                        return round(temp, 1)
-            except:
-                pass
-        except Exception as e:
-            logger.debug(f"Registry temperature lookup error: {e}")
-        
         # Method 2: Try psutil (Linux/Unix systems mainly, but sometimes works on Windows)
         try:
             if hasattr(psutil, 'sensors_temperatures'):
@@ -446,25 +301,8 @@ class BatteryHealth:
         except Exception as e:
             logger.debug(f"WMI error: {e}")
         
-        # Method 6: Estimate from CPU load (Fallback)
-        try:
-            cpu_usage = psutil.cpu_percent(interval=0.1)
-            memory_usage = psutil.virtual_memory().percent
-            
-            # Weighted estimation: CPU 60%, Memory 40%
-            system_load = (cpu_usage * 0.6 + memory_usage * 0.4) / 100.0
-            # Base temp 40°C + scale by load (max +50°C at full load)
-            estimated_temp = 40.0 + (system_load * 50.0)
-            estimated_temp = round(max(35.0, min(95.0, estimated_temp)), 1)
-            logger.debug(f"Temperature estimated from system load: {estimated_temp}°C")
-            return estimated_temp
-        except Exception as e:
-            logger.debug(f"Temperature estimation error: {e}")
-        
-        # Absolute fallback: Return a default safe value
-        logger.warning("Could not determine CPU temperature, returning 50°C default")
-        return 50.0
-    
+        return None
+
     def get_charging_recommendation(self):
         """Get smart charging recommendations"""
         info = self.get_battery_info()

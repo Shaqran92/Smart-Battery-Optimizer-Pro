@@ -153,8 +153,8 @@ class OptimizationWidget(QWidget):
         # Option 1: Terminate stopped processes
         self.opt_terminate_stopped = self.create_option_row(
             "🛑 Terminate Stopped Processes",
-            "Close unresponsive and zombie processes",
-            True
+            "Review stopped processes before closing",
+            False
         )
         options_grid.addLayout(self.opt_terminate_stopped, 0, 0)
         
@@ -169,7 +169,7 @@ class OptimizationWidget(QWidget):
         # Option 3: Optimize memory
         self.opt_optimize_memory = self.create_option_row(
             "🧠 Optimize Memory",
-            "Clear RAM cache and free up memory",
+            "Trim this app’s working set above the threshold",
             True
         )
         options_grid.addLayout(self.opt_optimize_memory, 1, 0)
@@ -177,8 +177,8 @@ class OptimizationWidget(QWidget):
         # Option 4: Clear temp files
         self.opt_clear_temp = self.create_option_row(
             "🧹 Clear Temporary Files",
-            "Delete temporary and cache files",
-            True
+            "Review user .tmp files older than seven days",
+            False
         )
         options_grid.addLayout(self.opt_clear_temp, 1, 1)
         
@@ -193,11 +193,13 @@ class OptimizationWidget(QWidget):
         # Option 6: Battery saver mode
         self.opt_battery_saver = self.create_option_row(
             "🔋 Enable Battery Saver",
-            "Activate Windows battery saver mode",
+            "Switch to the Windows Power Saver plan",
             True
         )
         options_grid.addLayout(self.opt_battery_saver, 2, 1)
         
+        self.opt_volume = self.create_option_row("Adjust volume", "Use the selected volume level", False)
+        options_grid.addLayout(self.opt_volume, 3, 0)
         layout.addLayout(options_grid)
         card.setLayout(layout)
         return card
@@ -247,7 +249,7 @@ class OptimizationWidget(QWidget):
         """Create compact progress section"""
         card = ModernCard()
         card.setObjectName("ProgressCard")
-        card.setFixedHeight(120)  # Smaller height
+        card.setMinimumHeight(120)  # Smaller height
         
         layout = QVBoxLayout()
         layout.setContentsMargins(16, 12, 16, 12)
@@ -286,7 +288,7 @@ class OptimizationWidget(QWidget):
         self.results_label = QLabel("")
         self.results_label.setFont(QFont("Segoe UI", 8))
         self.results_label.setWordWrap(True)
-        self.results_label.setFixedHeight(30)
+        self.results_label.setWordWrap(True)
         self.results_label.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.results_label.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(self.results_label)
@@ -319,7 +321,8 @@ class OptimizationWidget(QWidget):
             ("🚀 Manage Startup", "startup"),
             ("🛑 Kill Background Apps", "kill_apps"),
             ("⚙️ CPU Throttling", "cpu_throttle"),
-            ("🌐 Network Optimization", "network")
+            ("🌐 Network Optimization", "network"),
+            ("Restore previous power plan", "restore_plan")
         ]
         
         row, col = 0, 0
@@ -388,7 +391,7 @@ class OptimizationWidget(QWidget):
         
         # Memory threshold
         memory_layout = QHBoxLayout()
-        memory_layout.addWidget(QLabel("Memory Threshold:"))
+        memory_layout.addWidget(QLabel("Minimum app memory to trim:"))
         self.memory_spin = QSpinBox()
         self.memory_spin.setRange(100, 1000)
         self.memory_spin.setValue(300)
@@ -410,25 +413,25 @@ class OptimizationWidget(QWidget):
             "reduce_brightness": self.opt_reduce_brightness.toggle.isChecked(),
             "enable_battery_saver": self.opt_battery_saver.toggle.isChecked(),
             "brightness_level": self.brightness_slider.value(),
+            "reduce_volume": self.opt_volume.toggle.isChecked(),
             "volume_level": self.volume_slider.value(),
             "memory_threshold": self.memory_spin.value()
         }
         
-        self.is_optimizing = True
-        self.optimize_btn.setEnabled(False)
-        self.stop_btn.setEnabled(True)
-        self.spinner.start()
-        self.results_label.setText("")  # Clear instead of hide
-        self.progress_bar.setValue(0)
-        
         self.optimize_requested.emit(options)
-    
+
     def stop_optimization(self):
         """Stop optimization process"""
         self.stop_requested.emit()
     
     def on_optimization_started(self):
         """Handle optimization started"""
+        self.is_optimizing = True
+        self.optimize_btn.setEnabled(False)
+        self.stop_btn.setEnabled(True)
+        self.spinner.start()
+        self.results_label.clear()
+        self.results_label.show()
         self.status_label.setText("Status: Running optimization...")
         self.status_label.setStyleSheet("color: #00b4d8; background: transparent;")
     
@@ -452,35 +455,17 @@ class OptimizationWidget(QWidget):
         self.stop_btn.setEnabled(False)
         self.spinner.stop()
         
-        self.status_label.setText("Status: Optimization Complete ✓")
-        self.status_label.setStyleSheet("color: #00b4d8; background: transparent;")
-        self.progress_bar.setValue(100)
-        self.progress_bar.setColor("#00b4d8")
-        
-        # Show results
-        results_text = f"""
-        <b>Optimization Results:</b><br>
-        • Processes terminated: {results.get('processes_terminated', 0)}<br>
-        • Memory freed: {results.get('memory_freed', 0):.2f} MB<br>
-        • Temp files deleted: {results.get('temp_files_deleted', 0)}<br>
-        • Space freed: {results.get('space_freed_mb', 0):.2f} MB
-        """
-        
-        if results.get('errors'):
-            results_text += f"<br>• Errors: {len(results['errors'])}"
-        
-        self.results_label.setText(results_text)
-        # No need to show() - already visible with fixed height
-        
-        # Bounce animation on optimize button
-        BounceAnimation.bounce(self.optimize_btn)
-        
-        # Reset after delay
-        QTimer.singleShot(5000, self.reset_progress)
-    
-    def reset_progress(self):
-        """Reset progress UI"""
-        self.progress_bar.setValue(0)
-        self.status_label.setText("Status: Idle")
-        self.status_label.setStyleSheet("color: #94a3b8; background: transparent;")
-        FadeAnimation.fadeOut(self.results_label, on_finished=self.results_label.hide)
+        status = results["status"]
+        self.status_label.setText(f"Status: {status.title()}")
+        self.progress_bar.setValue(100 if results.get("success") else 0)
+        summary = [f"{key.replace('_', ' ')} — {'OK' if ok else 'incomplete'}"
+                   for key, ok in results.get("actions", {}).items()]
+        summary.extend(results.get("errors", []))
+        summary.extend(results.get("skipped", []))
+        if results.get("processes_terminated"):
+            summary.append(f"{results['processes_terminated']} processes closed")
+        if results.get("temp_files_deleted"):
+            summary.append(f"{results['temp_files_deleted']} files removed ({results['space_freed_mb']:.2f} MB)")
+        if results.get("actions", {}).get("optimize_memory"):
+            summary.append(f"App memory change: {-results['memory_freed']:+.1f} MB")
+        self.results_label.setText(" · ".join(summary))

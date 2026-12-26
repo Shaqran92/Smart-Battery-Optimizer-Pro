@@ -4,18 +4,9 @@
 __version__ = "3.0.0"
 __author__ = "Battery Optimizer Team"
 
-from .domain import (
-    BatteryState,
-    HealthMetrics,
-    OptimizationResult,
-    EnergyScore
-)
+from .domain import BatteryState, HealthMetrics, OptimizationResult, EnergyScore
 from .application import BatteryMonitorService
-from .infrastructure import (
-    DatabaseManager,
-    SQLiteBatteryRepository,
-    SimpleMLPredictor
-)
+from .infrastructure import DatabaseManager, SQLiteBatteryRepository, SimpleMLPredictor
 
 __all__ = [
     # Domain
@@ -28,5 +19,5 @@ __all__ = [
     # Infrastructure
     "DatabaseManager",
     "SQLiteBatteryRepository",
-    "SimpleMLPredictor"
+    "SimpleMLPredictor",
 ]

@@ -66,106 +66,15 @@ class MLAnalytics:
         self._discharge_ema_fast: Optional[float] = None
         self._discharge_ema_slow: Optional[float] = None
         self._temp_ema: Optional[float] = None
-        self._prediction_history: deque = deque(maxlen=50)
+        self._prediction_history: deque = deque(maxlen=200)
         self._anomaly_counts: Dict[str, int] = {}
         self._daily_stats: Dict[int, Dict] = {i: {"samples": 0, "avg_discharge": 0, "avg_cpu": 0} for i in range(7)}
-        self._seeded = False
-    
-    def seed_initial_data(self, battery_percent: float, discharge_rate: float,
-                          temperature: float, is_charging: bool, cpu_percent: float = 15.0):
-        """Pre-seed ML analytics with simulated historical data so all cards
-        show meaningful data on first load instead of 'Collecting data...'"""
-        if self._seeded or len(self._history) >= 10:
-            return  # Already have data, skip seeding
-        
-        import random
-        now = datetime.now()
-        
-        # Generate ~20 simulated samples over the past 60 minutes
-        num_samples = 20
-        base_percent = battery_percent
-        
-        for i in range(num_samples):
-            # Spread samples over the last 60 minutes
-            minutes_ago = 60 - (i * 3)  # every 3 minutes
-            ts = now - timedelta(minutes=minutes_ago)
-            
-            # Simulate gradual battery drain with small random noise
-            if is_charging:
-                sim_percent = max(5, base_percent - (num_samples - i) * 0.3)
-            else:
-                sim_percent = min(100, base_percent + (num_samples - i) * (discharge_rate / 60 * 3))
-                sim_percent += random.uniform(-0.5, 0.5)
-            sim_percent = max(0, min(100, sim_percent))
-            
-            # Add small variation to discharge_rate and temperature
-            sim_discharge = max(0, discharge_rate + random.uniform(-2, 2))
-            sim_temp = max(20, temperature + random.uniform(-3, 3))
-            sim_cpu = max(1, cpu_percent + random.uniform(-10, 10))
-            
-            sample = {
-                "timestamp": ts,
-                "battery_percent": round(sim_percent, 1),
-                "cpu_percent": round(sim_cpu, 1),
-                "discharge_rate": round(sim_discharge, 1),
-                "is_charging": is_charging,
-                "temperature": round(sim_temp, 1),
-                "apps": []
-            }
-            self._history.append(sample)
-            
-            # Populate usage patterns for multiple hours
-            hour = ts.hour
-            if len(self._usage_patterns[hour]) > 100:
-                self._usage_patterns[hour] = self._usage_patterns[hour][-100:]
-            self._usage_patterns[hour].append(sample["battery_percent"])
-            
-            # Update daily stats
-            weekday = ts.weekday()
-            stats = self._daily_stats[weekday]
-            n = stats["samples"]
-            stats["avg_discharge"] = (stats["avg_discharge"] * n + sim_discharge) / (n + 1)
-            stats["avg_cpu"] = (stats["avg_cpu"] * n + sim_cpu) / (n + 1)
-            stats["samples"] = n + 1
-        
-        # Initialize EMA values
-        self._discharge_ema_fast = discharge_rate
-        self._discharge_ema_slow = discharge_rate
-        self._temp_ema = temperature
-        
-        # Seed some completed predictions for accuracy tracking
-        for i in range(5):
-            predicted_at = now - timedelta(minutes=30 + i * 5)
-            target_time = predicted_at + timedelta(minutes=10)
-            predicted_value = base_percent + random.uniform(-2, 2)
-            actual_value = predicted_value + random.uniform(-1.5, 1.5)
-            self._prediction_history.append({
-                "predicted_at": predicted_at,
-                "target_time": target_time,
-                "predicted_value": round(max(0, min(100, predicted_value)), 1),
-                "actual_value": round(max(0, min(100, actual_value)), 1)
-            })
-        
-        # Also populate the surrounding hours of the heatmap for a fuller look
-        for h_offset in range(-3, 4):
-            hour = (now.hour + h_offset) % 24
-            if not self._usage_patterns[hour]:
-                # Simulate typical usage pattern
-                if 0 <= hour <= 6:
-                    level = random.uniform(60, 90)  # Night: high battery
-                elif 7 <= hour <= 9:
-                    level = random.uniform(70, 95)  # Morning
-                elif 10 <= hour <= 17:
-                    level = random.uniform(30, 70)  # Work hours: mid
-                elif 18 <= hour <= 22:
-                    level = random.uniform(40, 80)  # Evening
-                else:
-                    level = random.uniform(50, 85)
-                self._usage_patterns[hour].append(round(level, 1))
-        
-        self._seeded = True
-        logger.info(f"Seeded ML analytics with {num_samples} initial samples")
-        
+    def recent_levels(self):
+        return [entry["battery_percent"] for entry in list(self._history)[-50:]]
+
+    def clear(self):
+        self.__init__()
+
     def add_sample(self, data: Dict):
         """Add a data sample with EMA smoothing"""
         now = datetime.now()
@@ -183,6 +92,14 @@ class MLAnalytics:
             "apps": data.get("apps", [])
         }
         self._history.append(sample)
+        for prediction in self._prediction_history:
+            if prediction["actual_value"] is not None:
+                continue
+            if sample["is_charging"]:
+                prediction["interrupted"] = True
+            delay = (now - prediction["target_time"]).total_seconds()
+            if not prediction.get("interrupted") and 0 <= delay <= 120:
+                prediction["actual_value"] = sample["battery_percent"]
         
         # Update EMA for discharge rate
         if discharge_rate > 0:
@@ -323,8 +240,13 @@ class MLAnalytics:
             return None
             
         try:
-            recent = [s for s in list(self._history)[-50:] if not s["is_charging"]]
-            if len(recent) < 3:
+            recent = []
+            for sample in reversed(self._history):
+                if sample["is_charging"] or len(recent) >= 50:
+                    break
+                recent.append(sample)
+            recent.reverse()
+            if len(recent) < 5 or (recent[-1]["timestamp"] - recent[0]["timestamp"]).total_seconds() < 60:
                 return None
                 
             # Weighted linear regression: recent samples get more weight
@@ -360,18 +282,13 @@ class MLAnalytics:
             forecast_value = max(0, min(100, forecast_value))
             
             # Store prediction for accuracy tracking
-            self._prediction_history.append({
-                "predicted_at": current_time,
-                "target_time": future_time,
-                "predicted_value": forecast_value,
-                "actual_value": None  # Filled in later
-            })
-            
-            # Update old predictions with actual values
-            current_percent = y_vals[-1] if y_vals else 0
-            for pred in self._prediction_history:
-                if pred["actual_value"] is None and current_time >= pred["target_time"]:
-                    pred["actual_value"] = current_percent
+            if not self._prediction_history or (current_time - self._prediction_history[-1]["predicted_at"]).total_seconds() >= 60:
+                self._prediction_history.append({
+                    "predicted_at": current_time,
+                    "target_time": future_time,
+                    "predicted_value": forecast_value,
+                    "actual_value": None
+                })
             
             # Determine trend direction with more granularity
             if slope < -5:
@@ -407,15 +324,14 @@ class MLAnalytics:
             logger.error(f"Trend prediction error: {e}")
             return None
     
-    def predict_battery_life(self, current_percent: int, discharge_rate: float) -> Dict[str, Any]:
-        """Enhanced battery life prediction with EMA and confidence intervals"""
-        if discharge_rate <= 0:
+    def predict_battery_life(self, current_percent: int, discharge_rate: float, *, full_capacity_mwh=None, plugged=False) -> Dict[str, Any]:
+        """Two-argument callers supply percent/hour. With capacity, the rate is in watts."""
+        if plugged or not discharge_rate or discharge_rate <= 0 or (full_capacity_mwh is not None and full_capacity_mwh <= 0):
             return {"hours_remaining": None, "confidence": 0.0, "range": (None, None)}
-        
-        # Use EMA-smoothed discharge for more stable predictions
-        effective_rate = self._discharge_ema_fast if self._discharge_ema_fast and self._discharge_ema_fast > 0 else discharge_rate
-        hours_remaining = current_percent / effective_rate
-        
+        effective_rate = discharge_rate
+        remaining = current_percent if full_capacity_mwh is None else full_capacity_mwh * current_percent / 100000
+        hours_remaining = remaining / effective_rate
+
         # Variability factor from historical data
         if len(self._history) > 15:
             discharge_samples = [s["discharge_rate"] for s in self._history if s["discharge_rate"] > 0]

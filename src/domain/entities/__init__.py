@@ -5,14 +5,14 @@ from .battery_entities import (
     HealthMetrics,
     HealthCondition,
     OptimizationResult,
-    EnergyScore
+    EnergyScore,
 )
 
 __all__ = [
     "BatteryState",
-    "BatteryStatus", 
+    "BatteryStatus",
     "HealthMetrics",
     "HealthCondition",
     "OptimizationResult",
-    "EnergyScore"
+    "EnergyScore",
 ]

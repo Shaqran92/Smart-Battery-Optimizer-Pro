@@ -500,6 +500,7 @@ class ToggleSwitch(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(60, 30)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._checked = False
         self._circle_position = 3
         
@@ -518,7 +519,8 @@ class ToggleSwitch(QWidget):
             self.toggled.emit(checked)
     
     def animate_toggle(self):
-        start = 3 if not self._checked else 33
+        self.animation.stop()
+        start = self._circle_position
         end = 33 if self._checked else 3
         self.animation.setStartValue(start)
         self.animation.setEndValue(end)
@@ -547,10 +549,23 @@ class ToggleSwitch(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(0, 0, 60, 30, 15, 15)
         
+        if self.hasFocus():
+            painter.setPen(QColor("#FFFFFF"))
+            painter.drawRoundedRect(1, 1, 58, 28, 14, 14)
         # Draw circle
         painter.setBrush(QBrush(QColor("#FFFFFF")))
         painter.drawEllipse(self._circle_position, 3, 24, 24)
     
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Space:
+            if not event.isAutoRepeat():
+                self.setChecked(not self._checked)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def mousePressEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
         self.setChecked(not self._checked)
         super().mousePressEvent(event)

@@ -6,6 +6,13 @@ import threading
 
 logger = logging.getLogger(__name__)
 
+def can_terminate(pid, name):
+    from config import config, Config
+    import os
+    denied = Config.DEFAULT_CONFIG["processes"]["protected"] + config.get("processes", "protected", default=[]) + config.get("processes", "excluded", default=[])
+    return bool(name) and pid > 4 and pid != os.getpid() and name.casefold() not in {item.casefold() for item in denied}
+
+
 class ProcessManager(QObject):
     """Advanced process management with categorization and caching for low-spec machines"""
     
@@ -109,6 +116,9 @@ class ProcessManager(QObject):
             process = psutil.Process(pid)
             name = process.name()
             
+            if not can_terminate(pid, name):
+                self.error_occurred.emit("This process is protected or excluded.")
+                return False
             if force:
                 process.kill()
             else:
