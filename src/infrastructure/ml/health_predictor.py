@@ -493,7 +493,7 @@ class EnergyScoreCalculator:
             "summary": self._generate_summary(total_score, grade),
         }
 
-    def _generate_summary(self, score: int, grade: str) -> str:
+    def _generate_summary(self, score: float, grade: str) -> str:
         """Generate a human-readable summary"""
         if score >= 90:
             return (
