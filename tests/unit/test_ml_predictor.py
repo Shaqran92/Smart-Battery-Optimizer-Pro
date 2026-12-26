@@ -1,8 +1,9 @@
 # Unit Tests - ML Predictor
 
 import pytest
-from src.infrastructure.ml import SimpleMLPredictor, EnergyScoreCalculator
+
 from src.domain.entities import BatteryState, HealthMetrics
+from src.infrastructure.ml import EnergyScoreCalculator, SimpleMLPredictor
 
 
 class TestSimpleMLPredictor:

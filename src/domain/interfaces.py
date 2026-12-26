@@ -1,8 +1,8 @@
 # Domain Layer - Repository Interfaces (Ports)
 
 from abc import ABC, abstractmethod
-from typing import Optional, List
 from datetime import datetime
+
 from .entities.battery_entities import BatteryState, HealthMetrics, OptimizationResult
 
 
@@ -15,29 +15,24 @@ class BatteryRepository(ABC):
     @abstractmethod
     def save_state(self, state: BatteryState) -> None:
         """Save battery state"""
-        pass
 
     @abstractmethod
-    def get_latest_state(self) -> Optional[BatteryState]:
+    def get_latest_state(self) -> BatteryState | None:
         """Get most recent battery state"""
-        pass
 
     @abstractmethod
     def get_states_in_range(
         self, start: datetime, end: datetime, limit: int = 1000
-    ) -> List[BatteryState]:
+    ) -> list[BatteryState]:
         """Get battery states within time range"""
-        pass
 
     @abstractmethod
     def get_states_count(self) -> int:
         """Get total number of stored states"""
-        pass
 
     @abstractmethod
     def cleanup_old_states(self, days: int = 30) -> int:
         """Remove states older than specified days, return count deleted"""
-        pass
 
 
 class HealthRepository(ABC):
@@ -48,17 +43,14 @@ class HealthRepository(ABC):
     @abstractmethod
     def save_metrics(self, metrics: HealthMetrics) -> None:
         """Save health metrics"""
-        pass
 
     @abstractmethod
-    def get_latest_metrics(self) -> Optional[HealthMetrics]:
+    def get_latest_metrics(self) -> HealthMetrics | None:
         """Get most recent health metrics"""
-        pass
 
     @abstractmethod
-    def get_metrics_history(self, limit: int = 100) -> List[HealthMetrics]:
+    def get_metrics_history(self, limit: int = 100) -> list[HealthMetrics]:
         """Get health metrics history"""
-        pass
 
 
 class OptimizationRepository(ABC):
@@ -69,12 +61,10 @@ class OptimizationRepository(ABC):
     @abstractmethod
     def save_result(self, result: OptimizationResult) -> None:
         """Save optimization result"""
-        pass
 
     @abstractmethod
-    def get_results_history(self, limit: int = 50) -> List[OptimizationResult]:
+    def get_results_history(self, limit: int = 50) -> list[OptimizationResult]:
         """Get optimization history"""
-        pass
 
 
 class MLPredictor(ABC):
@@ -90,24 +80,21 @@ class MLPredictor(ABC):
         Predict future health degradation.
         Returns: {"months_to_80": int, "months_to_50": int, "confidence": float}
         """
-        pass
 
     @abstractmethod
-    def detect_anomaly(self, state: BatteryState) -> Optional[str]:
+    def detect_anomaly(self, state: BatteryState) -> str | None:
         """
         Detect battery anomalies.
         Returns anomaly type string or None if normal.
         """
-        pass
 
     @abstractmethod
     def predict_time_remaining(
-        self, current_state: BatteryState, recent_states: List[BatteryState]
-    ) -> Optional[int]:
+        self, current_state: BatteryState, recent_states: list[BatteryState]
+    ) -> int | None:
         """
         Predict time remaining in seconds based on usage pattern.
         """
-        pass
 
 
 class NotificationGateway(ABC):
@@ -120,9 +107,7 @@ class NotificationGateway(ABC):
         self, title: str, message: str, priority: str = "normal"
     ) -> bool:
         """Send a notification to the user"""
-        pass
 
     @abstractmethod
     def send_alert(self, alert_type: str, message: str) -> bool:
         """Send a critical alert"""
-        pass

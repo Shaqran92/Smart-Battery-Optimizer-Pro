@@ -3,10 +3,10 @@
 from src.domain.entities import (
     BatteryState,
     BatteryStatus,
-    HealthMetrics,
-    HealthCondition,
-    OptimizationResult,
     EnergyScore,
+    HealthCondition,
+    HealthMetrics,
+    OptimizationResult,
 )
 
 

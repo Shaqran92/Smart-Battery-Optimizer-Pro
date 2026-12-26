@@ -11,6 +11,7 @@ def test_diagnostics_allowlist():
 
 def test_keyboard_toggle(qtbot):
     from PyQt6.QtCore import Qt
+
     from ui.custom_widgets import ToggleSwitch
 
     control = ToggleSwitch()
@@ -43,6 +44,7 @@ def test_settings_recovery(qtbot, tmp_path, monkeypatch):
 def test_report_preview(qtbot, tmp_path, monkeypatch):
     from pathlib import Path
     from types import SimpleNamespace
+
     from src.infrastructure.database import DatabaseManager, SQLiteBatteryRepository
     from ui.reports_widget import ReportsWidget
 

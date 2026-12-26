@@ -1,10 +1,11 @@
 # Application Layer - Battery Monitor Service
 
-import psutil
 import logging
+from collections.abc import Callable
 from datetime import datetime
-from typing import Optional, Callable
-from threading import Thread, Event
+from threading import Event, Thread
+
+import psutil
 
 from src.domain.entities import BatteryState
 from src.domain.interfaces import BatteryRepository, NotificationGateway
@@ -26,7 +27,7 @@ class BatteryMonitorService:
     def __init__(
         self,
         repository: BatteryRepository,
-        notification_gateway: Optional[NotificationGateway] = None,
+        notification_gateway: NotificationGateway | None = None,
         low_battery_threshold: int = 20,
         high_battery_threshold: int = 80,
     ):
@@ -39,9 +40,9 @@ class BatteryMonitorService:
         self._running = False
         self._stop_event = Event()
         self._interval = self.DEFAULT_INTERVAL
-        self._last_state: Optional[BatteryState] = None
+        self._last_state: BatteryState | None = None
         self._callbacks: list[Callable[[BatteryState], None]] = []
-        self._monitor_thread: Optional[Thread] = None
+        self._monitor_thread: Thread | None = None
 
     def start(self):
         """Start battery monitoring in background thread"""
@@ -71,7 +72,7 @@ class BatteryMonitorService:
         if callback in self._callbacks:
             self._callbacks.remove(callback)
 
-    def get_current_state(self) -> Optional[BatteryState]:
+    def get_current_state(self) -> BatteryState | None:
         """Get current battery state"""
         return self._read_battery_state()
 
@@ -93,12 +94,12 @@ class BatteryMonitorService:
 
                     self._last_state = state
 
-            except Exception as e:
-                logger.error(f"Battery monitoring error: {e}")
+            except Exception:
+                logger.exception("Battery monitoring error")
 
             self._stop_event.wait(self._interval)
 
-    def _read_battery_state(self) -> Optional[BatteryState]:
+    def _read_battery_state(self) -> BatteryState | None:
         """Read current battery state from system"""
         try:
             battery = psutil.sensors_battery()
@@ -112,8 +113,8 @@ class BatteryMonitorService:
                 seconds_left=battery.secsleft if battery.secsleft > 0 else None,
                 timestamp=datetime.now(),
             )
-        except Exception as e:
-            logger.error(f"Failed to read battery state: {e}")
+        except Exception:
+            logger.exception("Failed to read battery state")
             return None
 
     def _adjust_interval(self, state: BatteryState):
@@ -145,10 +146,7 @@ class BatteryMonitorService:
             return True
 
         # Persist on plug state change
-        if state.power_plugged != self._last_state.power_plugged:
-            return True
-
-        return False
+        return state.power_plugged != self._last_state.power_plugged
 
     def _check_notifications(self, state: BatteryState):
         """Check and send notifications if needed"""
@@ -157,41 +155,40 @@ class BatteryMonitorService:
 
         try:
             # Low battery notification
-            if state.is_low_battery(self.low_threshold):
-                if not self._last_state or not self._last_state.is_low_battery(
-                    self.low_threshold
-                ):
-                    self.notification_gateway.send_alert(
-                        "low_battery",
-                        f"Battery is low ({state.percent}%). Please plug in charger.",
-                    )
+            if (state.is_low_battery(self.low_threshold)) and (
+                not self._last_state
+                or not self._last_state.is_low_battery(self.low_threshold)
+            ):
+                self.notification_gateway.send_alert(
+                    "low_battery",
+                    f"Battery is low ({state.percent}%). Please plug in charger.",
+                )
 
             # High battery notification (for battery longevity)
-            if state.is_charging and state.percent >= self.high_threshold:
-                if (
-                    not self._last_state
-                    or self._last_state.percent < self.high_threshold
-                ):
-                    self.notification_gateway.send_notification(
-                        "Battery at 80%",
-                        "Consider unplugging to extend battery lifespan.",
-                    )
+            if (state.is_charging and state.percent >= self.high_threshold) and (
+                not self._last_state or self._last_state.percent < self.high_threshold
+            ):
+                self.notification_gateway.send_notification(
+                    "Battery at 80%",
+                    "Consider unplugging to extend battery lifespan.",
+                )
 
             # Full battery notification
-            if state.is_charging and state.percent >= 100:
-                if not self._last_state or self._last_state.percent < 100:
-                    self.notification_gateway.send_notification(
-                        "Battery Full",
-                        "Battery is fully charged. You can unplug the charger.",
-                    )
+            if (state.is_charging and state.percent >= 100) and (
+                not self._last_state or self._last_state.percent < 100
+            ):
+                self.notification_gateway.send_notification(
+                    "Battery Full",
+                    "Battery is fully charged. You can unplug the charger.",
+                )
 
-        except Exception as e:
-            logger.error(f"Notification error: {e}")
+        except Exception:
+            logger.exception("Notification error")
 
     def _notify_subscribers(self, state: BatteryState):
         """Notify all subscribers of state change"""
         for callback in self._callbacks:
             try:
                 callback(state)
-            except Exception as e:
-                logger.error(f"Subscriber callback error: {e}")
+            except Exception:
+                logger.exception("Subscriber callback error")

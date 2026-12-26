@@ -2,10 +2,10 @@
 Unit tests for BatteryHealth module
 """
 
-import unittest
-from unittest.mock import patch, MagicMock
-import sys
 import os
+import sys
+import unittest
+from unittest.mock import MagicMock, patch
 
 # Add parent directory to path for imports
 sys.path.insert(

@@ -1,10 +1,10 @@
 # Core Utilities - Configuration Management
 
 import json
-from pathlib import Path
-from typing import Any, Optional, Dict
-from dataclasses import dataclass, field, fields, asdict
 import logging
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ class AppConfig:
     ml: MLConfig = field(default_factory=MLConfig)
 
     @classmethod
-    def load(cls, path: Optional[Path] = None) -> "AppConfig":
+    def load(cls, path: Path | None = None) -> "AppConfig":
         """Load configuration from file."""
         if path is None:
             path = Path.home() / ".battery_optimizer" / "config.json"
@@ -87,12 +87,12 @@ class AppConfig:
                     optimization=section(OptimizationConfig, "optimization"),
                     ml=section(MLConfig, "ml"),
                 )
-        except Exception as e:
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:
             logger.warning(f"Failed to load config, using defaults: {e}")
 
         return cls()
 
-    def save(self, path: Optional[Path] = None):
+    def save(self, path: Path | None = None):
         """Save configuration to file."""
         if path is None:
             path = Path.home() / ".battery_optimizer" / "config.json"
@@ -106,7 +106,7 @@ class AppConfig:
             merged.setdefault(name, {}).update(values)
         settings.save_config(merged)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "battery": asdict(self.battery),
@@ -165,7 +165,7 @@ class ConfigValidator:
 
 
 # Global config instance
-_config: Optional[AppConfig] = None
+_config: AppConfig | None = None
 
 
 def get_config() -> AppConfig:

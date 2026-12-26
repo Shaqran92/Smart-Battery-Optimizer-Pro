@@ -2,9 +2,10 @@
 Unit tests for Smart Battery Optimizer v4.0
 """
 
-import pytest
 import sys
 from pathlib import Path
+
+import pytest
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -142,8 +143,9 @@ def test_power_profile_manager():
 
 
 def test_battery_health(monkeypatch):
-    from battery_health import BatteryHealth
     from types import SimpleNamespace
+
+    from battery_health import BatteryHealth
 
     monkeypatch.setattr(
         "psutil.sensors_battery",
@@ -178,12 +180,12 @@ def test_process_manager():
 @pytest.mark.integration
 def test_full_battery_monitoring():
     """Integration test for battery monitoring"""
-    from src.application.services.battery_monitor_service import BatteryMonitorService
-    from src.infrastructure.database.db_manager import DatabaseManager
-
-    from src.infrastructure.database import SQLiteBatteryRepository
-    from src.domain.entities import BatteryState
     from unittest.mock import patch
+
+    from src.application.services.battery_monitor_service import BatteryMonitorService
+    from src.domain.entities import BatteryState
+    from src.infrastructure.database import SQLiteBatteryRepository
+    from src.infrastructure.database.db_manager import DatabaseManager
 
     repository = SQLiteBatteryRepository(DatabaseManager())
     monitor = BatteryMonitorService(repository)
@@ -208,8 +210,9 @@ def test_full_optimization_flow(monkeypatch):
 
 @pytest.mark.performance
 def test_caching_performance():
-    from advanced_caching import cached
     from unittest.mock import Mock
+
+    from advanced_caching import cached
 
     compute = Mock(return_value=123)
 
@@ -224,8 +227,9 @@ def test_caching_performance():
 
 @pytest.mark.performance
 def test_process_enumeration_performance():
-    from process_manager import ProcessManager
     from unittest.mock import patch
+
+    from process_manager import ProcessManager
 
     manager = ProcessManager()
     with patch("psutil.process_iter", return_value=[]) as enumerate_processes:

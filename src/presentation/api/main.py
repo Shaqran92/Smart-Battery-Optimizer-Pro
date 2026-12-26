@@ -1,14 +1,15 @@
 # REST API - FastAPI Application
 
-from fastapi import FastAPI, HTTPException, Depends
-from fastapi import Query
-from pathlib import Path
-from src.version import VERSION
 import os
-from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional, List
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+
+from src.version import VERSION
 
 # Create FastAPI app
 app = FastAPI(
@@ -38,7 +39,7 @@ class BatteryStateResponse(BaseModel):
     status: BatteryStatus
     is_charging: bool
     power_plugged: bool
-    time_remaining: Optional[str] = None
+    time_remaining: str | None = None
     timestamp: datetime
 
     model_config = ConfigDict(
@@ -61,10 +62,10 @@ class HealthMetricsResponse(BaseModel):
     health_percent: float = Field(..., ge=0, le=100)
     design_capacity: int
     full_charge_capacity: int
-    cycle_count: Optional[int]
+    cycle_count: int | None
     wear_level: float
     condition: str  # excellent, good, fair, poor, critical
-    estimated_lifespan_years: Optional[float] = None
+    estimated_lifespan_years: float | None = None
 
 
 class PredictionRequest(BaseModel):
@@ -78,8 +79,8 @@ class PredictionRequest(BaseModel):
 class PredictionResponse(BaseModel):
     """Health prediction response"""
 
-    months_to_80_percent: Optional[float]
-    months_to_50_percent: Optional[float]
+    months_to_80_percent: float | None
+    months_to_50_percent: float | None
     yearly_degradation_rate: float
     confidence: float
 
@@ -90,7 +91,7 @@ class EnergyScoreResponse(BaseModel):
     score: int = Field(..., ge=0, le=100)
     grade: str  # A, B, C, D, F
     breakdown: dict
-    recommendations: List[str]
+    recommendations: list[str]
 
 
 class OptimizationRequest(BaseModel):
@@ -109,8 +110,8 @@ class OptimizationResponse(BaseModel):
     """Optimization result"""
 
     success: bool
-    actions_performed: List[str]
-    energy_saved_estimate: Optional[float]
+    actions_performed: list[str]
+    energy_saved_estimate: float | None
     duration_seconds: float
 
 
@@ -159,7 +160,7 @@ async def root():
 @app.get(
     "/api/v1/battery/status", response_model=BatteryStateResponse, tags=["Battery"]
 )
-async def get_battery_status(service=Depends(get_battery_service)):
+async def get_battery_status(service: Annotated[dict, Depends(get_battery_service)]):
     """Get current battery status"""
     try:
         battery = service["psutil"].sensors_battery()
@@ -188,7 +189,7 @@ async def get_battery_status(service=Depends(get_battery_service)):
             is_charging=battery.power_plugged and battery.percent < 100,
             power_plugged=battery.power_plugged,
             time_remaining=time_remaining,
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
         )
     except HTTPException:
         raise
@@ -251,7 +252,7 @@ async def run_optimization(options: OptimizationRequest):
     )
 
 
-@app.get("/api/v1/alerts", response_model=List[AlertResponse], tags=["Alerts"])
+@app.get("/api/v1/alerts", response_model=list[AlertResponse], tags=["Alerts"])
 def get_alerts(limit: int = Query(10, ge=1, le=500), unacknowledged_only: bool = False):
     rows = history_store().fetch_all(
         "SELECT * FROM alerts WHERE (? = 0 OR acknowledged = 0) ORDER BY timestamp DESC, id DESC LIMIT ?",
@@ -285,6 +286,7 @@ def get_battery_history(
     days: int = Query(7, ge=1, le=365), limit: int = Query(100, ge=1, le=1000)
 ):
     from datetime import timedelta
+
     from src.infrastructure.database import SQLiteBatteryRepository
 
     store = history_store()

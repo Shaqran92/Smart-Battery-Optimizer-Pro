@@ -24,16 +24,17 @@ def test_config_transaction(tmp_path, monkeypatch):
 
 def test_history_migration_and_clear(tmp_path):
     import json
+
     from battery_health import BatteryHealth
 
     folder = tmp_path / ".battery_optimizer"
     folder.mkdir(exist_ok=True)
-    sample = dict(
-        timestamp=datetime.now().isoformat(),
-        percent=55,
-        power_plugged=False,
-        secsleft=123,
-    )
+    sample = {
+        "timestamp": datetime.now().isoformat(),
+        "percent": 55,
+        "power_plugged": False,
+        "secsleft": 123,
+    }
     (folder / "battery_history.json").write_text(json.dumps({"records": [sample]}))
     health = BatteryHealth()
     assert BatteryHealth().repository.get_states_count() == 1
@@ -49,9 +50,12 @@ def test_real_measurements_only():
 
     health = BatteryHealth()
     health.get_cpu_temperature = Mock(return_value=90)
-    info = dict(
-        percent=50, power_plugged=False, secsleft=9000, full_charge_capacity=50000
-    )
+    info = {
+        "percent": 50,
+        "power_plugged": False,
+        "secsleft": 9000,
+        "full_charge_capacity": 50000,
+    }
     metrics = health.get_health_metrics(info)
     assert metrics["temperature"] is None and metrics["health_percent"] is None
     assert metrics["discharge_rate"] == 10
@@ -67,7 +71,7 @@ def test_real_measurements_only():
     )
     assert analytics.get_prediction_accuracy()["completed_predictions"] == 0
     analytics._prediction_history.append(
-        dict(target_time=datetime.now(), predicted_value=52, actual_value=None)
+        {"target_time": datetime.now(), "predicted_value": 52, "actual_value": None}
     )
     analytics.add_sample({"battery_percent": 50})
     assert analytics.get_prediction_accuracy()["avg_error"] == 2
@@ -97,6 +101,7 @@ def test_optimizer_outcomes(monkeypatch):
 
 def test_api_contract():
     from fastapi.testclient import TestClient
+
     from src.presentation.api.main import app, get_battery_service
 
     app.dependency_overrides[get_battery_service] = lambda: {
@@ -129,8 +134,8 @@ def test_api_contract():
 
 
 def test_scheduler_once(qapp):
-    from scheduler import TaskScheduler
     from config import config
+    from scheduler import TaskScheduler
 
     scheduler = TaskScheduler()
     scheduler.start()
@@ -145,8 +150,9 @@ def test_scheduler_once(qapp):
 
 
 def test_desktop(qtbot, monkeypatch):
-    from ui.main_window import BatteryOptimizerMainWindow
     from PyQt6.QtWidgets import QMessageBox
+
+    from ui.main_window import BatteryOptimizerMainWindow
 
     monkeypatch.setattr("psutil.sensors_battery", lambda: None)
     monkeypatch.setattr(
@@ -160,22 +166,22 @@ def test_desktop(qtbot, monkeypatch):
     window.show()
     qtbot.waitUntil(lambda: not window.sampling)
     window.receive_sample(
-        dict(
-            timestamp=datetime.now().isoformat(),
-            percent=60,
-            power_plugged=False,
-            secsleft=3600,
-            health_percent=90,
-            full_charge_capacity=45000,
-            design_capacity=50000,
-            cycle_count=60,
-        )
+        {
+            "timestamp": datetime.now().isoformat(),
+            "percent": 60,
+            "power_plugged": False,
+            "secsleft": 3600,
+            "health_percent": 90,
+            "full_charge_capacity": 45000,
+            "design_capacity": 50000,
+            "cycle_count": 60,
+        }
     )
     for index in range(16):
         window.change_page(index)
         assert window.stacked_widget.currentIndex() == index
-    from ui.settings_dialog import SettingsDialog
     from config import config
+    from ui.settings_dialog import SettingsDialog
 
     monkeypatch.setattr(QMessageBox, "information", Mock())
     dialog = SettingsDialog(window)
@@ -185,12 +191,12 @@ def test_desktop(qtbot, monkeypatch):
     assert config.get("battery", "low_threshold") == 35
     notify = Mock()
     monkeypatch.setattr(window.notification_manager, "notify_low_battery", notify)
-    sample = dict(
-        timestamp=datetime.now().isoformat(),
-        percent=34,
-        power_plugged=False,
-        secsleft=3000,
-    )
+    sample = {
+        "timestamp": datetime.now().isoformat(),
+        "percent": 34,
+        "power_plugged": False,
+        "secsleft": 3000,
+    }
     window.receive_sample(sample)
     window.receive_sample(sample)
     notify.assert_called_once_with(34)
@@ -221,6 +227,7 @@ def test_desktop(qtbot, monkeypatch):
 def test_cleanup_only_reviewed_unchanged_files(tmp_path):
     import os
     import time
+
     from optimizer import BatteryOptimizer
 
     root = tmp_path / "AppData/Local/Temp"
@@ -268,21 +275,22 @@ def test_protected_processes_and_plan_restore(monkeypatch):
 
 def test_real_api_history(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from src.presentation.api.main import app
+
     from battery_health import BatteryHealth
+    from src.presentation.api.main import app
 
     monkeypatch.setenv("BATTERY_DATA_DIR", str(tmp_path / ".battery_optimizer"))
     health = BatteryHealth()
     health.record_battery_state(
-        dict(
-            timestamp=datetime.now().isoformat(),
-            percent=60,
-            power_plugged=True,
-            design_capacity=50000,
-            full_charge_capacity=45000,
-            health_percent=90,
-            cycle_count=50,
-        )
+        {
+            "timestamp": datetime.now().isoformat(),
+            "percent": 60,
+            "power_plugged": True,
+            "design_capacity": 50000,
+            "full_charge_capacity": 45000,
+            "health_percent": 90,
+            "cycle_count": 50,
+        }
     )
     with TestClient(app) as client:
         assert client.get("/api/v1/insights").json()["windows"] == 0
@@ -312,11 +320,16 @@ def test_scheduler_same_minute_and_restart(qapp):
 
 def test_legacy_history_transaction(tmp_path):
     import json
+
     from src.infrastructure.database import DatabaseManager, SQLiteBatteryRepository
 
     repository = SQLiteBatteryRepository(DatabaseManager())
     legacy = tmp_path / "history.json"
-    record = dict(timestamp=datetime.now().isoformat(), percent=25, power_plugged=False)
+    record = {
+        "timestamp": datetime.now().isoformat(),
+        "percent": 25,
+        "power_plugged": False,
+    }
     legacy.write_text(json.dumps({"records": [record, dict(record, percent=105)]}))
     with pytest.raises(ValueError):
         repository.import_history(legacy)

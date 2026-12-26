@@ -1,9 +1,8 @@
 # Infrastructure Layer - SQLite Repository Implementation
 
 import json
-from datetime import datetime
-from typing import Optional, List
 import logging
+from datetime import datetime
 
 from src.domain.entities import BatteryState, HealthMetrics, OptimizationResult
 from src.domain.interfaces import (
@@ -11,6 +10,7 @@ from src.domain.interfaces import (
     HealthRepository,
     OptimizationRepository,
 )
+
 from .db_manager import DatabaseManager
 
 logger = logging.getLogger(__name__)
@@ -62,12 +62,12 @@ class SQLiteBatteryRepository(BatteryRepository):
             "SELECT * FROM battery_states ORDER BY timestamp DESC, id DESC LIMIT 500"
         )
         return [
-            dict(
-                percent=row["percent"],
-                power_plugged=bool(row["power_plugged"]),
-                secsleft=row["seconds_left"],
-                timestamp=row["timestamp"],
-            )
+            {
+                "percent": row["percent"],
+                "power_plugged": bool(row["power_plugged"]),
+                "secsleft": row["seconds_left"],
+                "timestamp": row["timestamp"],
+            }
             for row in reversed(rows)
         ]
 
@@ -116,7 +116,7 @@ class SQLiteBatteryRepository(BatteryRepository):
             ),
         )
 
-    def get_latest_state(self) -> Optional[BatteryState]:
+    def get_latest_state(self) -> BatteryState | None:
         """Get most recent battery state"""
         row = self.db.fetch_one(
             "SELECT * FROM battery_states ORDER BY timestamp DESC LIMIT 1"
@@ -125,7 +125,7 @@ class SQLiteBatteryRepository(BatteryRepository):
 
     def get_states_in_range(
         self, start: datetime, end: datetime, limit: int = 1000
-    ) -> List[BatteryState]:
+    ) -> list[BatteryState]:
         """Get battery states within time range"""
         rows = self.db.fetch_all(
             """
@@ -205,14 +205,14 @@ class SQLiteHealthRepository(HealthRepository):
             ),
         )
 
-    def get_latest_metrics(self) -> Optional[HealthMetrics]:
+    def get_latest_metrics(self) -> HealthMetrics | None:
         """Get most recent health metrics"""
         row = self.db.fetch_one(
             "SELECT * FROM health_metrics ORDER BY timestamp DESC LIMIT 1"
         )
         return self._row_to_metrics(row) if row else None
 
-    def get_metrics_history(self, limit: int = 100) -> List[HealthMetrics]:
+    def get_metrics_history(self, limit: int = 100) -> list[HealthMetrics]:
         """Get health metrics history"""
         rows = self.db.fetch_all(
             "SELECT * FROM health_metrics ORDER BY timestamp DESC LIMIT ?", (limit,)
@@ -271,7 +271,7 @@ class SQLiteOptimizationRepository(OptimizationRepository):
             ),
         )
 
-    def get_results_history(self, limit: int = 50) -> List[OptimizationResult]:
+    def get_results_history(self, limit: int = 50) -> list[OptimizationResult]:
         """Get optimization history"""
         rows = self.db.fetch_all(
             "SELECT * FROM optimization_results ORDER BY timestamp DESC LIMIT ?",

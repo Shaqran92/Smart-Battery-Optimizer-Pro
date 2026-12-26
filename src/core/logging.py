@@ -1,11 +1,10 @@
 # Core Utilities - Structured Logging
 
+import json
 import logging
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
-from datetime import datetime
-from typing import Optional
-import json
 
 
 class StructuredFormatter(logging.Formatter):
@@ -20,7 +19,7 @@ class StructuredFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         log_data = {
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -89,13 +88,13 @@ class LoggerFactory:
     """
 
     _initialized = False
-    _log_dir: Optional[Path] = None
+    _log_dir: Path | None = None
     _log_level: int = logging.INFO
 
     @classmethod
     def setup(
         cls,
-        log_dir: Optional[Path] = None,
+        log_dir: Path | None = None,
         log_level: int = logging.INFO,
         json_logs: bool = False,
         console_output: bool = True,
@@ -175,8 +174,10 @@ class LoggerFactory:
             if log_file.stat().st_mtime < cutoff:
                 try:
                     log_file.unlink()
-                except Exception:
-                    pass
+                except OSError:
+                    logging.getLogger(__name__).warning(
+                        "Could not remove old log %s", log_file, exc_info=True
+                    )
 
 
 def get_logger(name: str) -> logging.Logger:
@@ -188,28 +189,18 @@ def get_logger(name: str) -> logging.Logger:
 class BatteryOptimizerError(Exception):
     """Base exception for Battery Optimizer."""
 
-    pass
-
 
 class DatabaseError(BatteryOptimizerError):
     """Database operation error."""
-
-    pass
 
 
 class OptimizationError(BatteryOptimizerError):
     """Optimization operation error."""
 
-    pass
-
 
 class PredictionError(BatteryOptimizerError):
     """ML prediction error."""
 
-    pass
-
 
 class ConfigurationError(BatteryOptimizerError):
     """Configuration error."""
-
-    pass

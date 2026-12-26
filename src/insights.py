@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from datetime import datetime
-from statistics import median, mean
+from statistics import mean, median
 
 
 def discharge_windows(rows):

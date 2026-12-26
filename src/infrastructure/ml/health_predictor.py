@@ -2,7 +2,6 @@
 # Improved with realistic algorithms and real-time data integration
 
 import logging
-from typing import Optional, List, Dict
 
 from src.domain.entities import BatteryState, HealthMetrics
 from src.domain.interfaces import MLPredictor
@@ -137,7 +136,7 @@ class SimpleMLPredictor(MLPredictor):
             }
 
         except Exception as e:
-            logger.error(f"Prediction error: {e}")
+            logger.exception("Prediction error")
             return {
                 "months_to_80": 0,
                 "months_to_60": 0,
@@ -158,7 +157,7 @@ class SimpleMLPredictor(MLPredictor):
         else:
             return "Critical - Replace Battery"
 
-    def _identify_risk_factors(self, usage: dict, health: float) -> List[str]:
+    def _identify_risk_factors(self, usage: dict, health: float) -> list[str]:
         """Identify risk factors with specific actionable recommendations"""
         risks = []
 
@@ -216,7 +215,7 @@ class SimpleMLPredictor(MLPredictor):
 
         return risks if risks else ["✅ No major risk factors - Keep up good habits!"]
 
-    def detect_anomaly(self, state: BatteryState) -> Optional[str]:
+    def detect_anomaly(self, state: BatteryState) -> str | None:
         """
         Detect battery anomalies using multi-signal analysis.
         Returns anomaly description or None if normal.
@@ -240,18 +239,20 @@ class SimpleMLPredictor(MLPredictor):
                     )
 
             # 2. Rapid discharge detection (power-hungry apps or hardware issue)
-            if hasattr(state, "discharge_rate") and state.discharge_rate:
-                if state.discharge_rate > self._anomaly_thresholds["rapid_discharge"]:
-                    anomalies.append(f"Rapid discharge ({state.discharge_rate}W)")
+            if (hasattr(state, "discharge_rate") and state.discharge_rate) and (
+                state.discharge_rate > self._anomaly_thresholds["rapid_discharge"]
+            ):
+                anomalies.append(f"Rapid discharge ({state.discharge_rate}W)")
 
             # 3. Critical battery level
             if state.percent <= self._anomaly_thresholds["critical_low"]:
                 anomalies.append("Critical battery level - Plug in immediately")
 
             # 4. Charging anomaly - stuck at percentage
-            if state.is_charging and hasattr(state, "charge_rate"):
-                if state.charge_rate and state.charge_rate < 1 and state.percent < 95:
-                    anomalies.append("Charging stalled - Check charger connection")
+            if (state.is_charging and hasattr(state, "charge_rate")) and (
+                state.charge_rate and state.charge_rate < 1 and (state.percent < 95)
+            ):
+                anomalies.append("Charging stalled - Check charger connection")
 
             # 5. Not charging when plugged in
             if state.power_plugged and not state.is_charging and state.percent < 100:
@@ -263,13 +264,13 @@ class SimpleMLPredictor(MLPredictor):
 
             return None
 
-        except Exception as e:
-            logger.error(f"Anomaly detection error: {e}")
+        except Exception:
+            logger.exception("Anomaly detection error")
             return None
 
     def predict_time_remaining(
-        self, current_state: BatteryState, recent_states: List[BatteryState]
-    ) -> Optional[int]:
+        self, current_state: BatteryState, recent_states: list[BatteryState]
+    ) -> int | None:
         """
         Predict remaining battery time using exponential moving average.
         More accurate than simple system estimate.
@@ -319,8 +320,8 @@ class SimpleMLPredictor(MLPredictor):
             # Cap at reasonable maximum (24 hours)
             return min(remaining_seconds, 86400)
 
-        except Exception as e:
-            logger.error(f"Time prediction error: {e}")
+        except Exception:
+            logger.exception("Time prediction error")
             return current_state.seconds_left
 
 
@@ -353,11 +354,11 @@ class EnergyScoreCalculator:
             0: "F",
         }
 
-    def calculate_score(self, health_metrics: HealthMetrics, usage_stats: Dict) -> Dict:
+    def calculate_score(self, health_metrics: HealthMetrics, usage_stats: dict) -> dict:
         """
         Calculate comprehensive energy efficiency score with detailed breakdown.
         """
-        scores: dict[str, Optional[int]] = {}
+        scores: dict[str, int | None] = {}
         recommendations = []
 
         # 1. Health Score (25%) - Based on current battery condition

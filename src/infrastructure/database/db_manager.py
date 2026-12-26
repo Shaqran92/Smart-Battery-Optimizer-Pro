@@ -1,10 +1,9 @@
 # Infrastructure Layer - SQLite Database Models
 
-import sqlite3
-from pathlib import Path
-from typing import Optional, List
-from contextlib import contextmanager
 import logging
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +14,7 @@ class DatabaseManager:
     Thread-safe implementation for desktop applications.
     """
 
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         if db_path is None:
             db_path = Path.home() / ".battery_optimizer" / "battery_data.db"
 
@@ -147,13 +146,13 @@ class DatabaseManager:
             cursor = conn.execute(query, params)
             return cursor.lastrowid
 
-    def fetch_one(self, query: str, params: tuple = ()) -> Optional[sqlite3.Row]:
+    def fetch_one(self, query: str, params: tuple = ()) -> sqlite3.Row | None:
         """Fetch single row"""
         with self.get_connection() as conn:
             cursor = conn.execute(query, params)
             return cursor.fetchone()
 
-    def fetch_all(self, query: str, params: tuple = ()) -> List[sqlite3.Row]:
+    def fetch_all(self, query: str, params: tuple = ()) -> list[sqlite3.Row]:
         """Fetch all rows"""
         with self.get_connection() as conn:
             cursor = conn.execute(query, params)

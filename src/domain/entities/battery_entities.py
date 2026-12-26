@@ -4,7 +4,6 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
 from enum import Enum
 
 
@@ -38,13 +37,13 @@ class BatteryState:
     percent: int
     is_charging: bool
     power_plugged: bool
-    seconds_left: Optional[int] = None
+    seconds_left: int | None = None
     timestamp: datetime = field(default_factory=datetime.now)
 
     # Extended metrics
-    voltage: Optional[float] = None
-    current: Optional[float] = None  # mA (positive = charging, negative = discharging)
-    temperature: Optional[float] = None  # Celsius
+    voltage: float | None = None
+    current: float | None = None  # mA (positive = charging, negative = discharging)
+    temperature: float | None = None  # Celsius
 
     @property
     def status(self) -> BatteryStatus:
@@ -59,7 +58,7 @@ class BatteryState:
             return BatteryStatus.DISCHARGING
 
     @property
-    def time_remaining(self) -> Optional[str]:
+    def time_remaining(self) -> str | None:
         """Get formatted time remaining"""
         if self.seconds_left is None or self.seconds_left < 0:
             return None
@@ -68,7 +67,7 @@ class BatteryState:
         return f"{int(hours)}h {int(minutes)}m"
 
     @property
-    def discharge_rate(self) -> Optional[float]:
+    def discharge_rate(self) -> float | None:
         """Estimated discharge rate in %/hour"""
         if self.current and self.current < 0:
             # Simplified calculation
@@ -95,9 +94,9 @@ class HealthMetrics:
     cycle_count: int
     health_percent: float
     wear_level: float
-    temperature: Optional[float] = None  # Celsius
-    manufacture_date: Optional[datetime] = None
-    first_use_date: Optional[datetime] = None
+    temperature: float | None = None  # Celsius
+    manufacture_date: datetime | None = None
+    first_use_date: datetime | None = None
     timestamp: datetime = field(default_factory=datetime.now)
 
     @property
@@ -136,7 +135,7 @@ class OptimizationResult:
     success: bool
     actions_performed: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
-    energy_saved_estimate: Optional[float] = None  # Wh
+    energy_saved_estimate: float | None = None  # Wh
     duration_seconds: float = 0.0
     timestamp: datetime = field(default_factory=datetime.now)
 

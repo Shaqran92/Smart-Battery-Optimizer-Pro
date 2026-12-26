@@ -1,6 +1,7 @@
 """Local diagnostics with an explicit allowlist of fields."""
 
 import platform
+
 from src.version import VERSION
 
 

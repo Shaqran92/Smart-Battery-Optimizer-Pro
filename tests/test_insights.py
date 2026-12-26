@@ -19,12 +19,12 @@ def test_upgrade_forecast_and_health(tmp_path):
     start = datetime(2026, 1, 1)
     for i in range(16):
         repo.save_record(
-            dict(
-                timestamp=(start + timedelta(minutes=i * 5)).isoformat(),
-                percent=100 - i - max(i - 12, 0),
-                power_plugged=False,
-                power_plan="Balanced",
-            )
+            {
+                "timestamp": (start + timedelta(minutes=i * 5)).isoformat(),
+                "percent": 100 - i - max(i - 12, 0),
+                "power_plugged": False,
+                "power_plan": "Balanced",
+            }
         )
     for day, health in [(0, 94), (31, 92)]:
         db.execute(
@@ -43,14 +43,14 @@ def test_discontinuities(tmp_path):
     repo = SQLiteBatteryRepository(DatabaseManager(tmp_path / "db"))
     for minute in [0, 5, 10, 15, 20, 25, 45, 50, 55, 60]:
         repo.save_record(
-            dict(
-                timestamp=(
+            {
+                "timestamp": (
                     datetime(2026, 1, 1) + timedelta(minutes=minute)
                 ).isoformat(),
-                percent=90 - minute,
-                power_plugged=minute == 10,
-                power_plan="A" if minute < 55 else "B",
-            )
+                "percent": 90 - minute,
+                "power_plugged": minute == 10,
+                "power_plan": "A" if minute < 55 else "B",
+            }
         )
     assert summarize(repo.db)["windows"] == 0
     assert summarize(repo.db)["forecast_points_per_hour"] is None

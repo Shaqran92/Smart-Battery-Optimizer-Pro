@@ -1,4 +1,4 @@
 # ML package
-from .health_predictor import SimpleMLPredictor, EnergyScoreCalculator
+from .health_predictor import EnergyScoreCalculator, SimpleMLPredictor
 
-__all__ = ["SimpleMLPredictor", "EnergyScoreCalculator"]
+__all__ = ["EnergyScoreCalculator", "SimpleMLPredictor"]
