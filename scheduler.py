@@ -108,3 +108,17 @@ class TaskScheduler(QObject):
     def get_tasks(self):
         """Get all tasks"""
         return self.tasks
+
+def next_run(task, now=None):
+    from datetime import timedelta
+    if not task.get("enabled", True):
+        return None
+    now = now or datetime.now()
+    hour, minute = map(int, task["time"].split(":"))
+    for offset in range(8):
+        candidate = (now + timedelta(days=offset)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if candidate.weekday() not in task.get("weekdays", range(7)):
+            continue
+        if candidate >= now.replace(second=0, microsecond=0) and task.get("last_trigger") != candidate.strftime("%Y-%m-%d %H:%M"):
+            return candidate
+    return None

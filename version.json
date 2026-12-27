@@ -1,4 +1,4 @@
 {
-  "version": "4.1.0",
-  "changelog": "Improved battery history, diagnostics, settings recovery and keyboard navigation."
+  "version": "4.1.1",
+  "changelog": "Consistent CPU measurements, clearer battery reports, profile editing, accessible navigation and reviewed Windows changes."
 }

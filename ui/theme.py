@@ -28,7 +28,7 @@ class Colors:
     # Text
     TEXT_PRIMARY = "#e2e8f0"     # Primary text (slightly warm white)
     TEXT_SECONDARY = "#94a3b8"   # Secondary text
-    TEXT_MUTED = "#64748b"       # Muted / disabled text
+    TEXT_MUTED = "#a5b6cc"       # Muted / disabled text
     TEXT_ACCENT = "#00b4d8"      # Accent-colored text
 
     # Status

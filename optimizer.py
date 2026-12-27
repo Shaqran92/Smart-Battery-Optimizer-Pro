@@ -151,7 +151,10 @@ class BatteryOptimizer(QObject):
                                check=True, timeout=5, creationflags=CREATE_NO_WINDOW)
             subprocess.run(["powercfg", "/setactive", "SCHEME_CURRENT"], check=True, timeout=5,
                            creationflags=CREATE_NO_WINDOW)
-            logger.info(f"Screen brightness set via powercfg to {brightness}%")
+            ac, dc = self.power_indices("7516b95f-f776-4464-8c53-06167f40cc99", "f1fbfde2-a960-4165-9f88-50667911ce96")
+            if (ac, dc) != (brightness, brightness):
+                raise RuntimeError("Brightness plan values did not match")
+            logger.info("Verified brightness policy, physical brightness unavailable")
             return True
         except Exception as e:
             logger.error(f"All brightness methods failed: {e}")
@@ -243,6 +246,7 @@ class BatteryOptimizer(QObject):
                 process.terminate()
                 process.wait(timeout=3)
                 count += 1
+                logger.info("Terminated reviewed process PID %d", pid)
             except psutil.Error as error:
                 logger.warning("Could not close %s: %s", name, error)
         self.optimization_results["processes_terminated"] += count
@@ -333,6 +337,7 @@ class BatteryOptimizer(QObject):
                 if path.is_symlink() or (current.st_size, current.st_mtime_ns, current.st_ino) != identity[1:]:
                     continue
                 path.unlink()
+                logger.info("Deleted reviewed temporary file number %d", count + 1)
                 count += 1
                 size += identity[1]
             except OSError as error:
@@ -341,12 +346,23 @@ class BatteryOptimizer(QObject):
         return count, size
 
     @staticmethod
-    def set_dc_limit(subgroup, setting, value):
-        for command in (["/setdcvalueindex", "SCHEME_CURRENT", subgroup, setting, str(value)],
+    def power_indices(subgroup, setting, scheme="SCHEME_CURRENT"):
+        import re
+        output = subprocess.run(["powercfg", "/query", scheme, subgroup, setting],
+                                capture_output=True, text=True, timeout=5, check=True,
+                                creationflags=CREATE_NO_WINDOW).stdout
+        values = re.findall(r"0x([0-9a-fA-F]+)\s*$", output, re.MULTILINE)
+        if len(values) < 2:
+            raise ValueError("Power setting readback unavailable")
+        return int(values[-2], 16), int(values[-1], 16)
+
+    @staticmethod
+    def set_dc_limit(subgroup, setting, value, scheme="SCHEME_CURRENT"):
+        for command in (["/setdcvalueindex", scheme, subgroup, setting, str(value)],
                         ["/setactive", "SCHEME_CURRENT"]):
             subprocess.run(["powercfg", *command], capture_output=True, timeout=10, check=True,
                            creationflags=CREATE_NO_WINDOW)
-        return True
+        return BatteryOptimizer.power_indices(subgroup, setting, scheme)[1] == value
 
     def apply_profile(self, profile_name):
         profile = self.profile_manager.get_profile(profile_name)
@@ -363,7 +379,7 @@ class BatteryOptimizer(QObject):
         if not self.reduce_screen_brightness(settings.get("brightness", 70)):
             return False
         if "cpu_limit" in settings:
-            self.set_dc_limit("SUB_PROCESSOR", "PROCTHROTTLEMAX", settings["cpu_limit"])
+            return self.set_dc_limit("SUB_PROCESSOR", "PROCTHROTTLEMAX", settings["cpu_limit"])
         return True
 
     def run_full_optimization(self, options=None):
@@ -411,6 +427,7 @@ class BatteryOptimizer(QObject):
                     if not success and not self.stop_requested:
                         result["errors"].append(key)
                 result["actions"][key] = success
+                logger.info("Optimization %s succeeded=%s", key, success)
             if self.stop_requested:
                 result["status"] = "cancelled"
             elif not actions:

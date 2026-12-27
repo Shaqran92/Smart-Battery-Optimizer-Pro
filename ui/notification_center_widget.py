@@ -140,7 +140,7 @@ class NotificationCenterWidget(QWidget):
         self.filter_combo.currentTextChanged.connect(self._on_filter_changed)
         actions_row.addWidget(self.filter_combo)
 
-        mark_read_btn = AnimatedButton("✓ Mark All Read")
+        mark_read_btn = AnimatedButton("Mark All Read")
         mark_read_btn.setFixedHeight(34)
         mark_read_btn.clicked.connect(self.mark_all_read)
         actions_row.addWidget(mark_read_btn)

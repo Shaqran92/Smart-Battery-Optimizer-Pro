@@ -35,6 +35,9 @@ def test_upgrade_forecast_and_health(tmp_path):
     assert result["forecast_points_per_hour"] == 12
     assert result["mean_absolute_error"] == 12
     assert result["evaluations"] == 1
+    comparisons = result["recent_intervals"]
+    assert [item["forecast"] for item in comparisons] == [None, None, None, None, 12]
+    assert comparisons[-1]["observed"] == 24
     assert result["plans"]["Balanced"]["points_per_hour"] == 14.4
     assert result["health_change_points"] == -2
 

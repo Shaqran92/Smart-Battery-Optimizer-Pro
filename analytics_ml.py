@@ -91,11 +91,16 @@ class MLAnalytics:
             "temperature": temperature,
             "apps": data.get("apps", [])
         }
+        previous = self._history[-1] if self._history else None
+        interrupted = bool(previous and (
+            not 0 < (now - previous["timestamp"]).total_seconds() <= 600
+            or sample["battery_percent"] > previous["battery_percent"]
+        ))
         self._history.append(sample)
         for prediction in self._prediction_history:
             if prediction["actual_value"] is not None:
                 continue
-            if sample["is_charging"]:
+            if sample["is_charging"] or interrupted:
                 prediction["interrupted"] = True
             delay = (now - prediction["target_time"]).total_seconds()
             if not prediction.get("interrupted") and 0 <= delay <= 120:
@@ -244,9 +249,16 @@ class MLAnalytics:
             for sample in reversed(self._history):
                 if sample["is_charging"] or len(recent) >= 50:
                     break
+                if recent and (
+                    not 0 < (recent[-1]["timestamp"] - sample["timestamp"]).total_seconds() <= 600
+                    or recent[-1]["battery_percent"] > sample["battery_percent"]
+                ):
+                    break
                 recent.append(sample)
             recent.reverse()
-            if len(recent) < 5 or (recent[-1]["timestamp"] - recent[0]["timestamp"]).total_seconds() < 60:
+            if (len(recent) < 5
+                    or (recent[-1]["timestamp"] - recent[0]["timestamp"]).total_seconds() < 300
+                    or not 0 <= (datetime.now() - recent[-1]["timestamp"]).total_seconds() <= 600):
                 return None
                 
             # Weighted linear regression: recent samples get more weight

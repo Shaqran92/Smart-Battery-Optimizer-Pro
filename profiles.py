@@ -85,25 +85,25 @@ class BatteryProfile:
         """Get current active profile"""
         return self.get_profile(self.current_profile)
     
-    def create_custom_profile(self, name, description, settings):
-        """Create a custom profile"""
-        self.custom_profiles[name] = {
-            "name": name,
-            "description": description,
-            "settings": settings
-        }
-        config.set("profiles", "custom_profiles", value=self.custom_profiles)
-        logger.info(f"Created custom profile: {name}")
-    
+    def create_custom_profile(self, name, description, settings, display_name=None):
+        if name in self.BUILT_IN_PROFILES:
+            raise ValueError("Built-in profiles cannot be changed.")
+        updated = dict(self.custom_profiles)
+        updated[name] = {"name": display_name or name, "description": description, "settings": settings}
+        config.set("profiles", "custom_profiles", value=updated)
+        self.custom_profiles = updated
+
     def delete_custom_profile(self, name):
-        """Delete a custom profile"""
-        if name in self.custom_profiles:
-            del self.custom_profiles[name]
-            config.set("profiles", "custom_profiles", value=self.custom_profiles)
-            logger.info(f"Deleted custom profile: {name}")
-            return True
-        return False
-    
+        if name not in self.custom_profiles or name == self.current_profile:
+            return False
+        if any(task.get("options", {}).get("profile") == name for task in config.get("scheduler", "tasks", default=[])):
+            return False
+        updated = dict(self.custom_profiles)
+        del updated[name]
+        config.set("profiles", "custom_profiles", value=updated)
+        self.custom_profiles = updated
+        return True
+
     def get_all_profiles(self):
         """Get all available profiles"""
         all_profiles = {}

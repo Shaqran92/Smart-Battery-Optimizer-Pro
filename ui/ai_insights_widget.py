@@ -28,6 +28,10 @@ class MiniBarChart(QWidget):
     
     def paintEvent(self, event):
         if not self._data:
+            painter = QPainter(self)
+            painter.setPen(QColor("#b9c9dc"))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Not enough samples for a score")
+            painter.end()
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -251,13 +255,13 @@ class AIInsightsWidget(QWidget):
         
         # Header with refresh button
         header_layout = QHBoxLayout()
-        header = QLabel("🤖 AI Insights")
+        header = QLabel("AI Insights")
         header.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
         header.setStyleSheet("color: #00b4d8; background: transparent;")
         header_layout.addWidget(header)
         header_layout.addStretch()
         
-        self.refresh_btn = QPushButton("🔄 Refresh")
+        self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.setFont(QFont("Segoe UI", 10))
         self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.refresh_btn.clicked.connect(self.refresh_requested.emit)
@@ -277,6 +281,24 @@ class AIInsightsWidget(QWidget):
         header_layout.addWidget(self.refresh_btn)
         layout.addLayout(header_layout)
         
+        from ui.analytics_charts_widget import LineChart
+        history, summary = self._create_card("Discharge outlook", "", "#6de1ee")
+        self.outlook = QLabel("Reading local battery history…")
+        self.outlook.setWordWrap(True)
+        self.outlook.setStyleSheet("font-size:16px; font-weight:600; color:#e2e8f0; border:none; background:transparent;")
+        summary.addWidget(self.outlook)
+        self.comparison = LineChart("Observed drain  /  dashed amber forecast · percentage points per hour",
+                                    "#51d6e8", rates=True)
+        self.comparison.hide()
+        summary.addWidget(self.comparison)
+        self.explanation = QLabel()
+        self.explanation.setWordWrap(True)
+        self.explanation.setStyleSheet("color:#bcc9dc; border:none; background:transparent; font-size:13px;")
+        summary.addWidget(self.explanation)
+        layout.addWidget(history)
+        self.history_revision = 0
+        self.history_pending = False
+
         # Row 1: Health Prediction + Energy Score
         row1 = QHBoxLayout()
         row1.setSpacing(16)
@@ -295,7 +317,7 @@ class AIInsightsWidget(QWidget):
         row2.addWidget(self.heatmap_card)
         layout.addLayout(row2)
         
-        # Row 3: Anomaly Detection + Forecast score (100 − 5 × mean error in points)
+        # Row 3: Anomaly Detection + One-hour forecast error
         row3 = QHBoxLayout()
         row3.setSpacing(16)
         self.anomaly_card = self._create_anomaly_card()
@@ -304,7 +326,7 @@ class AIInsightsWidget(QWidget):
         row3.addWidget(self.accuracy_card)
         layout.addLayout(row3)
         
-        # Row 4: Highest CPU usage + Risk Factors
+        # Row 4: Highest CPU usage · % of machine + Risk Factors
         row4 = QHBoxLayout()
         row4.setSpacing(16)
         self.power_apps_card = self._create_power_apps_card()
@@ -343,7 +365,7 @@ class AIInsightsWidget(QWidget):
         layout.setSpacing(12)
         
         # Card header
-        header = QLabel(f"{icon} {title}")
+        header = QLabel(title)
         header.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         header.setStyleSheet(f"color: {color}; background: transparent; border: none;")
         layout.addWidget(header)
@@ -377,7 +399,7 @@ class AIInsightsWidget(QWidget):
         metrics.addWidget(self.time_to_80, 1, 1)
         
         self.confidence_label = self._metric_label("--")
-        metrics.addWidget(self._metric_title("Confidence"), 0, 2)
+        metrics.addWidget(self._metric_title("Model basis"), 0, 2)
         metrics.addWidget(self.confidence_label, 1, 2)
         
         self.wear_rate = self._metric_label("--")
@@ -431,6 +453,7 @@ class AIInsightsWidget(QWidget):
         info_row.addWidget(self.trend_direction)
         info_row.addStretch()
         self.trend_forecast = QLabel("Forecast: --")
+        self.trend_forecast.setWordWrap(True)
         self.trend_forecast.setFont(QFont("Segoe UI", 10))
         self.trend_forecast.setStyleSheet("color: #94a3b8; background: transparent; border: none;")
         info_row.addWidget(self.trend_forecast)
@@ -472,7 +495,7 @@ class AIInsightsWidget(QWidget):
         """Create anomaly detection card with severity"""
         card, layout = self._create_card("Anomaly Detection", "🛡️", "#F44336")
         
-        self.anomaly_status = QLabel("✅ System Normal")
+        self.anomaly_status = QLabel("System Normal")
         self.anomaly_status.setFont(QFont("Segoe UI", 11))
         self.anomaly_status.setWordWrap(True)
         self.anomaly_status.setStyleSheet("""
@@ -492,7 +515,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_accuracy_card(self) -> QFrame:
         """Create prediction accuracy card"""
-        card, layout = self._create_card("Forecast score (100 − 5 × mean error in points)", "📈", "#9C27B0")
+        card, layout = self._create_card("One-hour forecast error", "📈", "#9C27B0")
         
         acc_row = QHBoxLayout()
         self.accuracy_value = QLabel("--")
@@ -516,6 +539,7 @@ class AIInsightsWidget(QWidget):
         
         # Accuracy progress bar
         self.accuracy_bar = QProgressBar()
+        self.accuracy_bar.hide()
         self.accuracy_bar.setRange(0, 100)
         self.accuracy_bar.setValue(0)
         self.accuracy_bar.setFixedHeight(8)
@@ -531,7 +555,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_power_apps_card(self) -> QFrame:
         """Create power hungry apps card"""
-        card, layout = self._create_card("Highest CPU usage", "⚡", "#E91E63")
+        card, layout = self._create_card("Highest CPU usage · % of machine", "⚡", "#E91E63")
         
         self.power_apps_list = QLabel("No data yet — monitoring in progress")
         self.power_apps_list.setFont(QFont("Segoe UI", 10))
@@ -592,6 +616,71 @@ class AIInsightsWidget(QWidget):
     
     # === Update Methods ===
     
+    def load_history(self, repository):
+        from src.insights import summarize
+        from utils.thread_pool import thread_pool
+        if not repository:
+            self.reset_history("Battery history unavailable")
+            return
+        if self.history_pending:
+            return
+        revision = self.history_revision
+        self.history_pending = True
+
+        def ready(data):
+            if revision != self.history_revision:
+                return
+            self.history_pending = False
+            self.show_outlook(data)
+
+        def failed(error):
+            if revision == self.history_revision:
+                self.reset_history("History query failed. Select Refresh to retry.")
+                logger.warning("History query failed: %s", error)
+
+        thread_pool.run_async(summarize, repository.db, on_result=ready, on_error=failed)
+
+    def reset_history(self, message="Waiting for new battery readings"):
+        self.history_revision += 1
+        self.history_pending = False
+        self.outlook.setText(message)
+        self.explanation.clear()
+        self.comparison.set_data([])
+        self.comparison.hide()
+        self.comparison.parentWidget().setMinimumHeight(155)
+
+    def show_outlook(self, data):
+        count = data["windows"]
+        rate = data["forecast_points_per_hour"]
+        error = data["mean_absolute_error"]
+        rows = data["recent_intervals"]
+        self.comparison.setVisible(bool(rows))
+        self.comparison.parentWidget().setMinimumHeight(370 if rows else 155)
+        self.comparison.set_data([r["observed"] for r in rows],
+                                 [f"#{i}" for i in range(count - len(rows) + 1, count + 1)],
+                                 [r["forecast"] for r in rows])
+        if rate is None:
+            self.outlook.setText(f"Learning your usage · {count} of 4 discharge intervals")
+            self.explanation.setText("Each interval needs at least 15 minutes unplugged on the same plan. "
+                                     "Gaps over 10 minutes or rising charge restart the interval.")
+            return
+        self.outlook.setText(f"Typical drain   {rate:.1f} points/h     ·     {count} intervals recorded")
+        detail = f"Median of the last {len(rows)} intervals. "
+        if error is not None:
+            detail += f"Mean absolute error {error:.1f} points/h across {data['evaluations']} later intervals. "
+        else:
+            detail += "The next interval will test the first forecast. "
+        latest = rows[-1]
+        if latest["forecast"] is not None:
+            change = latest["observed"] - latest["forecast"]
+            if abs(change) >= max(2, latest["forecast"] * .25):
+                detail += (f"Latest drain was {abs(change):.1f} points/h "
+                           + ("above forecast. Check Power Monitor and display brightness." if change > 0
+                              else "below forecast. Compare similar workloads before switching plans."))
+            else:
+                detail += "Last interval was within 2 points/h or 25% of forecast."
+        self.explanation.setText(detail)
+
     def update_prediction(self, prediction: dict):
         """Update health prediction display"""
         self._health_prediction = prediction
@@ -608,7 +697,7 @@ class AIInsightsWidget(QWidget):
         self.time_to_80.setText(f"{months_to_80:.0f} mo" if months_to_80 > 0 else "Below 80%")
         
         confidence = prediction.get("confidence", 0)
-        self.confidence_label.setText(f"{confidence*100:.0f}% heuristic")
+        self.confidence_label.setText("Heuristic only")
         
         wear_rate = prediction.get("monthly_degradation", 0)
         self.wear_rate.setText(f"{wear_rate:.2f}%/mo" if wear_rate is not None else "--")
@@ -637,7 +726,7 @@ class AIInsightsWidget(QWidget):
                 padding: 12px; border-radius: 8px; border: none;
             """)
         else:
-            self.risk_list.setText("✅ No major risk factors detected")
+            self.risk_list.setText("No major risk factors detected")
             self.risk_list.setStyleSheet("""
                 background: rgba(76, 175, 80, 0.1); color: #4CAF50;
                 padding: 12px; border-radius: 8px; border: none;
@@ -703,7 +792,7 @@ class AIInsightsWidget(QWidget):
         if recs:
             self.recommendations_list.setText("\n".join(recs))
         else:
-            self.recommendations_list.setText("✅ Excellent battery management! Keep up the good habits.")
+            self.recommendations_list.setText("Excellent battery management! Keep up the good habits.")
     
     def update_anomalies(self, anomalies):
         """Update anomaly card with severity-colored alerts"""
@@ -734,7 +823,7 @@ class AIInsightsWidget(QWidget):
             """)
             self.anomaly_health.setText(f"Severity: {severity.upper()}")
         else:
-            self.anomaly_status.setText("✅ System Normal — No anomalies detected")
+            self.anomaly_status.setText("System Normal — No anomalies detected")
             self.anomaly_status.setStyleSheet("""
                 background: rgba(76, 175, 80, 0.15); color: #4CAF50;
                 padding: 12px 16px; border-radius: 10px;
@@ -746,8 +835,7 @@ class AIInsightsWidget(QWidget):
         """Update trend sparkline and info"""
         self._trend_data = battery_values
         
-        if battery_values:
-            self.sparkline.set_values(battery_values)
+        self.sparkline.set_values(battery_values)
         
         if trend_prediction:
             direction_map = {
@@ -763,13 +851,14 @@ class AIInsightsWidget(QWidget):
             self.trend_direction.setText(text)
             self.trend_direction.setStyleSheet(f"color: {color}; background: transparent; border: none;")
             self.trend_forecast.setText(
-                f"Forecast: {trend_prediction.forecast_value:.0f}% "
-                f"(conf: {trend_prediction.confidence*100:.0f}%)"
+                f"In 1 hour: {trend_prediction.forecast_value:.0f}% "
+                "(heuristic estimate)"
             )
         else:
-            self.trend_direction.setText("→ Collecting data...")
+            self.trend_direction.setText("No live forecast")
             self.trend_direction.setStyleSheet("color: #94a3b8; background: transparent; border: none;")
-            self.trend_forecast.setText("")
+            self.trend_forecast.setText("Needs 5+ unplugged readings over 5 min")
+            self.trend_forecast.setWordWrap(True)
     
     def update_heatmap(self, heatmap_data: dict):
         """Update usage heatmap"""
@@ -781,7 +870,7 @@ class AIInsightsWidget(QWidget):
         self._power_apps = apps
         if apps:
             lines = []
-            medals = ["🥇", "🥈", "🥉", "  4.", "  5."]
+            medals = [f"{n}." for n in range(1, 6)]
             for i, app in enumerate(apps[:5]):
                 name = app.get("name", "Unknown")
                 cpu = app.get("cpu_percent", 0)
@@ -794,7 +883,7 @@ class AIInsightsWidget(QWidget):
                 font-size: 11px; border: none;
             """)
         else:
-            self.power_apps_list.setText("📊 Monitoring processes... Data will appear shortly.")
+            self.power_apps_list.setText("Monitoring processes... Data will appear shortly.")
             self.power_apps_list.setStyleSheet("""
                 background: rgba(233, 30, 99, 0.08); color: #94a3b8;
                 padding: 12px; border-radius: 8px; border: none;
@@ -806,31 +895,15 @@ class AIInsightsWidget(QWidget):
         if not accuracy_data:
             return
         
-        acc = accuracy_data.get("accuracy", 0)
-        rating = accuracy_data.get("rating", "N/A")
         completed = accuracy_data.get("completed_predictions", 0)
-        avg_error = accuracy_data.get("avg_error", 0)
-        
-        self.accuracy_value.setText(f"{acc:.0f}%" if completed else "—")
-        self.accuracy_rating.setText(rating)
-        self.accuracy_bar.setValue(int(acc))
-        
-        detail = f"Avg error: ±{avg_error:.1f}%  •  {completed} predictions evaluated"
-        self.accuracy_detail.setText(detail)
-        
-        # Color based on accuracy
-        if acc >= 85:
-            color = "#4CAF50"
-        elif acc >= 70:
-            color = "#FF9800"
-        else:
-            color = "#F44336"
-        self.accuracy_value.setStyleSheet(f"color: {color}; background: transparent; border: none;")
-        self.accuracy_bar.setStyleSheet(f"""
-            QProgressBar {{ border: none; border-radius: 4px; background: #1e293b; }}
-            QProgressBar::chunk {{ border-radius: 4px; background: {color}; }}
-        """)
-    
+        self.accuracy_bar.hide()
+        self.accuracy_value.setText(f"{accuracy_data['avg_error']:.1f}" if completed else "—")
+        self.accuracy_rating.setText("Points off on average" if completed else "Awaiting outcomes")
+        self.accuracy_detail.setText(
+            f"{completed} evaluated · largest error {accuracy_data.get('max_error', 0):.1f} points"
+            if completed else "Compares predictions with readings an hour later. Only uninterrupted discharge counts."
+        )
+
     def refresh_data(self):
         """Refresh AI insights data"""
         self.refresh_requested.emit()

@@ -101,7 +101,7 @@ class OptimizationWidget(QWidget):
         layout.setSpacing(12)
         
         # Title
-        title = QLabel("⚡ Battery Optimization")
+        title = QLabel("Battery Optimization")
         title.setFont(QFont("Segoe UI", 22, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
@@ -116,12 +116,12 @@ class OptimizationWidget(QWidget):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(15)
         
-        self.optimize_btn = AnimatedButton("🚀 Start Full Optimization")
+        self.optimize_btn = AnimatedButton("Start Full Optimization")
         self.optimize_btn.setMinimumHeight(50)
         self.optimize_btn.clicked.connect(self.start_optimization)
         btn_layout.addWidget(self.optimize_btn)
         
-        self.stop_btn = AnimatedButton("🛑 Stop Optimization")
+        self.stop_btn = AnimatedButton("Stop Optimization")
         self.stop_btn.setMinimumHeight(50)
         self.stop_btn._color = QColor("#F44336")
         self.stop_btn._hover_color = QColor("#D32F2F")
@@ -142,7 +142,7 @@ class OptimizationWidget(QWidget):
         layout.setSpacing(16)
         
         # Title
-        title = QLabel("🎯 Optimization Options")
+        title = QLabel("Optimization Options")
         title.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         layout.addWidget(title)
         
@@ -152,7 +152,7 @@ class OptimizationWidget(QWidget):
         
         # Option 1: Terminate stopped processes
         self.opt_terminate_stopped = self.create_option_row(
-            "🛑 Terminate Stopped Processes",
+            "Terminate Stopped Processes",
             "Review stopped processes before closing",
             False
         )
@@ -160,7 +160,7 @@ class OptimizationWidget(QWidget):
         
         # Option 2: Kill background apps
         self.opt_kill_background = self.create_option_row(
-            "📱 Kill Background Apps",
+            "Kill Background Apps",
             "Terminate non-essential background applications",
             False
         )
@@ -168,15 +168,15 @@ class OptimizationWidget(QWidget):
         
         # Option 3: Optimize memory
         self.opt_optimize_memory = self.create_option_row(
-            "🧠 Optimize Memory",
+            "Optimize Memory",
             "Trim this app’s working set above the threshold",
-            True
+            False
         )
         options_grid.addLayout(self.opt_optimize_memory, 1, 0)
         
         # Option 4: Clear temp files
         self.opt_clear_temp = self.create_option_row(
-            "🧹 Clear Temporary Files",
+            "Clear Temporary Files",
             "Review user .tmp files older than seven days",
             False
         )
@@ -184,17 +184,17 @@ class OptimizationWidget(QWidget):
         
         # Option 5: Reduce brightness
         self.opt_reduce_brightness = self.create_option_row(
-            "🔅 Reduce Brightness",
+            "Reduce Brightness",
             "Lower screen brightness to save power",
-            True
+            False
         )
         options_grid.addLayout(self.opt_reduce_brightness, 2, 0)
         
         # Option 6: Battery saver mode
         self.opt_battery_saver = self.create_option_row(
-            "🔋 Enable Battery Saver",
+            "Enable Battery Saver",
             "Switch to the Windows Power Saver plan",
-            True
+            False
         )
         options_grid.addLayout(self.opt_battery_saver, 2, 1)
         
@@ -234,6 +234,7 @@ class OptimizationWidget(QWidget):
         
         # Toggle switch
         toggle = ToggleSwitch()
+        toggle.setAccessibleName(title)
         toggle.setChecked(checked)
         container_layout.addWidget(toggle)
         
@@ -258,7 +259,7 @@ class OptimizationWidget(QWidget):
         # Title with spinner
         title_layout = QHBoxLayout()
         
-        title = QLabel("📊 Optimization Progress")
+        title = QLabel("Optimization Progress")
         title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title_layout.addWidget(title)
         
@@ -304,7 +305,7 @@ class OptimizationWidget(QWidget):
         layout.setSpacing(16)
         
         # Title
-        title = QLabel("🔧 Individual Tools")
+        title = QLabel("Individual Tools")
         title.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         layout.addWidget(title)
         
@@ -314,15 +315,16 @@ class OptimizationWidget(QWidget):
         
         # Tool buttons
         tools = [
-            ("🔅 Adjust Brightness", "brightness"),
-            ("🔊 Adjust Volume", "volume"),
-            ("🧠 Optimize Memory", "memory"),
-            ("🧹 Clear Temp Files", "temp"),
-            ("🚀 Manage Startup", "startup"),
-            ("🛑 Kill Background Apps", "kill_apps"),
-            ("⚙️ CPU Throttling", "cpu_throttle"),
-            ("🌐 Network Optimization", "network"),
-            ("Restore previous power plan", "restore_plan")
+            ("Adjust Brightness", "brightness"),
+            ("Adjust Volume", "volume"),
+            ("Optimize Memory", "memory"),
+            ("Clear Temp Files", "temp"),
+            ("Manage Startup", "startup"),
+            ("Kill Background Apps", "kill_apps"),
+            ("CPU Throttling", "cpu_throttle"),
+            ("Network Optimization", "network"),
+            ("Restore previous power plan", "restore_plan"),
+            ("Restore captured settings", "restore_settings")
         ]
         
         row, col = 0, 0
@@ -350,7 +352,7 @@ class OptimizationWidget(QWidget):
         layout.setSpacing(12)
         
         # Title
-        title = QLabel("⚙️ Advanced Options")
+        title = QLabel("Advanced Options")
         title.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         layout.addWidget(title)
         

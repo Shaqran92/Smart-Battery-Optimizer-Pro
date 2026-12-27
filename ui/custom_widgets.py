@@ -340,7 +340,7 @@ class StatCard(ModernCard):
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         icon_layout.addWidget(self.icon_label)
         
-        main_layout.addWidget(icon_container)
+        icon_container.hide()
         
         # Right: Content area
         content_layout = QVBoxLayout()
@@ -383,10 +383,10 @@ class StatCard(ModernCard):
             html += f'<span style="font-size:12pt; font-weight:400; color:#66d9ff;"> {self._unit}</span>'
         self.value_label.setText(html)
     
-    def setValue(self, value, unit=""):
+    def setValue(self, value, unit=None):
         """Update the value"""
         self._value = str(value)
-        if unit:
+        if unit is not None:
             self._unit = unit
         self._update_value_display()
     

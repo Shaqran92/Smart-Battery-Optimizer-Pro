@@ -21,7 +21,7 @@ QUICK_PRESETS = [
     {
         "name": "Max Battery",
         "icon": "🔋",
-        "desc": "Maximum power saving. Reduces performance for longest battery life.",
+        "desc": "Switches to the Windows Power Saver plan.",
         "color": Colors.SUCCESS,
         "power_cfg": "a1841308-3541-4fab-bc81-f71556f20b4a",
         "impact": "Hardware dependent",
@@ -37,7 +37,7 @@ QUICK_PRESETS = [
     {
         "name": "Max Performance",
         "icon": "🚀",
-        "desc": "Full system performance. Highest power consumption.",
+        "desc": "Switches to the Windows High performance plan.",
         "color": Colors.ERROR,
         "power_cfg": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
         "impact": "Hardware dependent",
@@ -53,7 +53,7 @@ QUICK_PRESETS = [
     {
         "name": "Gaming Mode",
         "icon": "🎮",
-        "desc": "Maximum GPU and CPU performance. No throttling.",
+        "desc": "Requests the Windows high performance plan. Hardware limits still apply.",
         "color": Colors.WARNING,
         "power_cfg": None,
         "impact": "Hardware dependent",
@@ -61,7 +61,7 @@ QUICK_PRESETS = [
     {
         "name": "Sleep Saver",
         "icon": "😴",
-        "desc": "Minimal background activity. Best for idle periods.",
+        "desc": "Switches to a matching Windows saver plan when available.",
         "color": Colors.TEXT_MUTED,
         "power_cfg": None,
         "impact": "Hardware dependent",
@@ -76,7 +76,7 @@ class PowerPlanCard(QFrame):
         super().__init__(parent)
         self.plan = plan
         self.is_active = is_active
-        self.setFixedHeight(100)
+        self.setMinimumHeight(132)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
         color = plan.get("color", Colors.ACCENT)
@@ -101,7 +101,7 @@ class PowerPlanCard(QFrame):
         icon_lbl = QLabel(plan.get("icon", "⚡"))
         icon_lbl.setFont(QFont("Segoe UI Emoji", 16))
         icon_lbl.setStyleSheet("background: transparent; border: none;")
-        title_row.addWidget(icon_lbl)
+        icon_lbl.hide()
 
         name = QLabel(plan["name"])
         name.setFont(QFont(Fonts.FAMILY, 12, QFont.Weight.DemiBold))
@@ -144,7 +144,7 @@ class PowerPlansWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet(SCROLLBAR_STYLE)
 
         self.content = QWidget()
@@ -171,7 +171,7 @@ class PowerPlansWidget(QWidget):
         cp_icon = QLabel("⚡")
         cp_icon.setFont(QFont("Segoe UI Emoji", 22))
         cp_icon.setStyleSheet("background: transparent;")
-        cp_layout.addWidget(cp_icon)
+        cp_icon.hide()
 
         cp_info = QVBoxLayout()
         cp_info.setSpacing(2)
@@ -186,7 +186,7 @@ class PowerPlansWidget(QWidget):
         cp_info.addWidget(self.current_plan_guid)
         cp_layout.addLayout(cp_info, 1)
 
-        refresh_btn = AnimatedButton("🔄 Refresh")
+        refresh_btn = AnimatedButton("Refresh")
         refresh_btn.setFixedHeight(34)
         refresh_btn.clicked.connect(self.refresh_plans)
         cp_layout.addWidget(refresh_btn)
@@ -202,7 +202,11 @@ class PowerPlansWidget(QWidget):
         grid.setSpacing(12)
         for i, preset in enumerate(QUICK_PRESETS):
             card = PowerPlanCard(preset, is_active=False)
-            card.mousePressEvent = lambda e, p=preset: self._apply_preset(p)
+            from PyQt6.QtWidgets import QPushButton
+            button = QPushButton("Open guide" if "guide" in preset["name"] else "Review plan")
+            button.setAccessibleName(button.text() + " " + preset["name"])
+            button.clicked.connect(lambda checked, p=preset: self._apply_preset(p))
+            card.layout().addWidget(button)
             grid.addWidget(card, i // 2, i % 2)
         self.main_layout.addLayout(grid)
 
@@ -264,12 +268,18 @@ class PowerPlansWidget(QWidget):
                  "color": Colors.ACCENT if plan["active"] else Colors.TEXT_MUTED, "impact": ""},
                 is_active=plan["active"]
             )
-            card.mousePressEvent = lambda e, g=plan["guid"]: self._switch_plan(g)
+            from PyQt6.QtWidgets import QPushButton
+            button = QPushButton("Review switch")
+            button.setAccessibleName("Review switch to " + plan["name"])
+            button.clicked.connect(lambda checked, g=plan["guid"]: self._switch_plan(g))
+            card.layout().addWidget(button)
             self.system_plans_layout.addWidget(card)
 
     def _switch_plan(self, guid):
         window = self.window()
-        window.run_change(lambda: window.optimizer.activate_plan(guid), self.refresh_plans)
+        name = next((p["name"] for p in self.system_plans if p["guid"] == guid), guid)
+        window.review_settings({"Plan": name}, f"Switch the active Windows plan to {guid}.",
+                               lambda: window.run_change(lambda: window.optimizer.activate_plan(guid), self.refresh_plans))
 
     def _apply_preset(self, preset):
         if preset.get("power_cfg"):

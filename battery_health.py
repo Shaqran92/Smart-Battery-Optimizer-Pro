@@ -49,8 +49,10 @@ class BatteryHealth:
     def get_battery_info(self):
         """Get comprehensive battery information"""
         try:
+            self.sample_error = None
             battery = psutil.sensors_battery()
             if not battery:
+                self.sample_error = "No battery detected · Retry F5"
                 return None
             
             info = {
@@ -67,6 +69,7 @@ class BatteryHealth:
             
             return info
         except Exception as e:
+            self.sample_error = "Battery access denied · F5" if isinstance(e, (PermissionError, psutil.AccessDenied)) else "Battery query failed · Retry F5"
             logger.error(f"Failed to get battery info: {e}")
             return None
     
@@ -167,7 +170,7 @@ class BatteryHealth:
 
         # Add time estimates
         secsleft = info.get("secsleft")
-        if secsleft and secsleft not in [psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN]:
+        if not plugged and secsleft and secsleft not in [psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN]:
             hours, remainder = divmod(secsleft, 3600)
             minutes, _ = divmod(remainder, 60)
             metrics["time_left"] = f"{int(hours)}h {int(minutes)}m"
@@ -206,7 +209,7 @@ class BatteryHealth:
                 temps = psutil.sensors_temperatures()
                 if temps:
                     for sensor_name, readings in temps.items():
-                        if sensor_name.lower() in ['coretemp', 'cpu', 'processor', 'k10temp', 'acpitz', 'it8792', 'drivetemp']:
+                        if sensor_name.lower() in ['coretemp', 'cpu', 'processor', 'k10temp', 'zenpower']:
                             if readings:
                                 temp_values = [r.current for r in readings if hasattr(r, 'current')]
                                 if temp_values:
@@ -214,93 +217,10 @@ class BatteryHealth:
                                     logger.debug(f"Temperature from psutil ({sensor_name}): {temp}°C")
                                     return temp
                     
-                    # If no specific sensor found, try first available
-                    for sensor_name, readings in temps.items():
-                        if readings:
-                            temp_values = [r.current for r in readings if hasattr(r, 'current')]
-                            if temp_values:
-                                temp = round(sum(temp_values) / len(temp_values), 1)
-                                logger.debug(f"Temperature from psutil (first available): {temp}°C")
-                                return temp
         except Exception as e:
             logger.debug(f"psutil temperature error: {e}")
         
-        # Method 3: Try Windows WMI MSAcpi_ThermalZoneTemperature (Most reliable on Windows)
-        try:
-            import wmi
-            w = wmi.WMI(namespace="root\\cimv2")
-            
-            try:
-                temps_list = []
-                for item in w.query("Select CurrentTemperature from MSAcpi_ThermalZoneTemperature"):
-                    if hasattr(item, 'CurrentTemperature') and item.CurrentTemperature:
-                        try:
-                            # Convert to Celsius: (temp - 2732) / 10
-                            temp = (float(item.CurrentTemperature) - 2732) / 10.0
-                            if 0 <= temp <= 150:
-                                temps_list.append(temp)
-                        except:
-                            pass
-                
-                if temps_list:
-                    avg_temp = sum(temps_list) / len(temps_list)
-                    logger.debug(f"Temperature from MSAcpi_ThermalZoneTemperature: {avg_temp}°C")
-                    return round(avg_temp, 1)
-            except Exception as e:
-                logger.debug(f"MSAcpi_ThermalZoneTemperature query error: {e}")
-        except Exception as e:
-            logger.debug(f"WMI access error: {e}")
-        
-        # Method 4: Try Win32_PerfFormattedData_Counters_ThermalZoneInformation
-        try:
-            import wmi
-            w = wmi.WMI(namespace="root\\cimv2")
-            
-            try:
-                temps_list = []
-                for item in w.query("Select HighPrecisionTemperature from Win32_PerfFormattedData_Counters_ThermalZoneInformation"):
-                    if hasattr(item, 'HighPrecisionTemperature') and item.HighPrecisionTemperature is not None:
-                        try:
-                            temp = float(item.HighPrecisionTemperature) / 10.0
-                            if 0 <= temp <= 150:
-                                temps_list.append(temp)
-                        except:
-                            pass
-                
-                if temps_list:
-                    avg_temp = sum(temps_list) / len(temps_list)
-                    logger.debug(f"Temperature from ThermalZoneInformation: {avg_temp}°C")
-                    return round(avg_temp, 1)
-            except Exception as e:
-                logger.debug(f"ThermalZoneInformation query error: {e}")
-        except Exception as e:
-            logger.debug(f"WMI error: {e}")
-        
-        # Method 5: Try Win32_TemperatureProbe (Hardware sensors)
-        try:
-            import wmi
-            w = wmi.WMI(namespace="root\\cimv2")
-            
-            try:
-                temps_list = []
-                for item in w.query("Select CurrentTemperature from Win32_TemperatureProbe"):
-                    if hasattr(item, 'CurrentTemperature') and item.CurrentTemperature:
-                        try:
-                            temp = float(item.CurrentTemperature) / 10.0
-                            if 0 <= temp <= 150:
-                                temps_list.append(temp)
-                        except:
-                            pass
-                
-                if temps_list:
-                    avg_temp = sum(temps_list) / len(temps_list)
-                    logger.debug(f"Temperature from TemperatureProbe: {avg_temp}°C")
-                    return round(avg_temp, 1)
-            except Exception as e:
-                logger.debug(f"TemperatureProbe query error: {e}")
-        except Exception as e:
-            logger.debug(f"WMI error: {e}")
-        
+        # Generic ACPI zones and disk sensors do not identify a CPU package.
         return None
 
     def get_charging_recommendation(self):

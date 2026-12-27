@@ -35,9 +35,12 @@ def summarize(db):
     rates: list[float] = []
     plans: dict[str, list[float]] = defaultdict(list)
     errors = []
+    comparisons = []
     for plan, rate in discharge_windows(reversed(rows)):
-        if len(rates) >= 4:
-            errors.append(abs(rate - median(rates[-20:])))
+        expected = median(rates[-20:]) if len(rates) >= 4 else None
+        if expected is not None:
+            errors.append(abs(rate - expected))
+        comparisons.append((round(rate, 2), expected))
         rates.append(rate)
         if plan:
             plans[plan].append(rate)
@@ -59,6 +62,10 @@ def summarize(db):
             )
     return {
         "windows": len(rates),
+        "recent_intervals": [
+            {"observed": actual, "forecast": forecast}
+            for actual, forecast in comparisons[-20:]
+        ],
         "forecast_points_per_hour": median(rates[-20:]) if len(rates) >= 4 else None,
         "mean_absolute_error": round(mean(errors), 2) if errors else None,
         "evaluations": len(errors),

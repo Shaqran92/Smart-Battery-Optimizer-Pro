@@ -51,7 +51,7 @@ class DashboardWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet("""
             QScrollArea { border: none; background-color: transparent; }
             QScrollBar:vertical {
@@ -133,7 +133,7 @@ class DashboardWidget(QWidget):
         layout.setSpacing(20)
         
         # Left side: Combined Icon and Title
-        title = QLabel("📊 Dashboard")
+        title = QLabel("Dashboard")
         title.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
         title.setStyleSheet("color: #1565C0;")
         layout.addWidget(title)
@@ -156,7 +156,7 @@ class DashboardWidget(QWidget):
         # Battery icon
         self.header_battery_icon = QLabel("🔋")
         self.header_battery_icon.setFont(QFont("Segoe UI", 18))
-        welcome_layout.addWidget(self.header_battery_icon)
+        self.header_battery_icon.hide()
         
         # Welcome text with battery info
         self.welcome_label = QLabel("Smart Battery Optimizer")
@@ -184,7 +184,7 @@ class DashboardWidget(QWidget):
         status_layout = QHBoxLayout(status_widget)
         status_layout.setContentsMargins(10, 6, 10, 6)
         
-        self.status_label = QLabel("🟢 Online")
+        self.status_label = QLabel("Online")
         self.status_label.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
         self.status_label.setStyleSheet("color: #2E7D32; background: transparent;")
         status_layout.addWidget(self.status_label)
@@ -220,7 +220,7 @@ class DashboardWidget(QWidget):
         self.battery_icon.setFont(QFont("Segoe UI Emoji", 36))
         self.battery_icon.setFixedWidth(50)
         self.battery_icon.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        header_layout.addWidget(self.battery_icon)
+        self.battery_icon.hide()
         
         # Status info (title on top, status below)
         status_info = QVBoxLayout()
@@ -256,7 +256,7 @@ class DashboardWidget(QWidget):
             icon.setFont(QFont("Segoe UI Emoji", 18))
             icon.setFixedWidth(30)
             icon.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-            row.addWidget(icon)
+            icon.hide()
             
             label = QLabel(label_text)
             label.setFont(QFont("Segoe UI", 11))
@@ -286,7 +286,7 @@ class DashboardWidget(QWidget):
         rec_icon.setFont(QFont("Segoe UI Emoji", 18))
         rec_icon.setFixedWidth(30)
         rec_icon.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        rec_layout.addWidget(rec_icon)
+        rec_icon.hide()
         
         rec_content = QVBoxLayout()
         rec_content.setSpacing(2)
@@ -341,7 +341,7 @@ class DashboardWidget(QWidget):
         grid.addWidget(self.processes_card, 0, 3)
         
         # Temperature Card (if available)
-        self.temp_card = StatCard("🌡️", "CPU Temp", "N/A", "°C")
+        self.temp_card = StatCard("🌡️", "CPU Temp", "N/A", "")
         grid.addWidget(self.temp_card, 1, 0)
         
         # Network Card
@@ -353,7 +353,7 @@ class DashboardWidget(QWidget):
         grid.addWidget(self.uptime_card, 1, 2)
         
         # Power Plan Card
-        self.power_card = StatCard("⚡", "Power Plan", "Balanced", "")
+        self.power_card = StatCard("⚡", "Windows plan", "Reading…", "")
         grid.addWidget(self.power_card, 1, 3)
         
         # GPU Card (row 2)
@@ -365,7 +365,7 @@ class DashboardWidget(QWidget):
         grid.addWidget(self.gpu_mem_card, 2, 1)
         
         # GPU Temp Card
-        self.gpu_temp_card = StatCard("🔥", "GPU Temp", "N/A", "°C")
+        self.gpu_temp_card = StatCard("🔥", "GPU Temp", "N/A", "")
         grid.addWidget(self.gpu_temp_card, 2, 2)
         
         return grid
@@ -379,7 +379,7 @@ class DashboardWidget(QWidget):
         layout.setSpacing(16)
         
         # Title
-        title = QLabel("⚡ Quick Actions")
+        title = QLabel("Quick Actions")
         title.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
@@ -389,28 +389,28 @@ class DashboardWidget(QWidget):
         buttons_layout.setSpacing(12)
         
         # Optimize button
-        self.optimize_btn = AnimatedButton("🚀 Optimize Now")
+        self.optimize_btn = AnimatedButton("Optimize Now")
         self.optimize_btn.clicked.connect(self.optimize_clicked.emit)
         self.optimize_btn._color = QColor("#1976D2")
         self.optimize_btn._hover_color = QColor("#1565C0")
         buttons_layout.addWidget(self.optimize_btn, 0, 0)
         
         # System Monitor button
-        self.monitor_btn = AnimatedButton("🖥️ System Monitor")
+        self.monitor_btn = AnimatedButton("System Monitor")
         self.monitor_btn.clicked.connect(self.system_monitor_clicked.emit)
         self.monitor_btn._color = QColor("#7B1FA2")
         self.monitor_btn._hover_color = QColor("#6A1B9A")
         buttons_layout.addWidget(self.monitor_btn, 0, 1)
         
         # Battery Report button
-        self.report_btn = AnimatedButton("📊 Battery Report")
+        self.report_btn = AnimatedButton("Battery Report")
         self.report_btn.clicked.connect(self.report_clicked.emit)
         self.report_btn._color = QColor("#F57C00")
         self.report_btn._hover_color = QColor("#E65100")
         buttons_layout.addWidget(self.report_btn, 1, 0)
         
         # Settings button
-        self.settings_btn = AnimatedButton("⚙️ Settings")
+        self.settings_btn = AnimatedButton("Settings")
         self.settings_btn.clicked.connect(self.settings_clicked.emit)
         self.settings_btn._color = QColor("#0097A7")
         self.settings_btn._hover_color = QColor("#00838F")
@@ -442,7 +442,7 @@ class DashboardWidget(QWidget):
         badge_layout.setContentsMargins(20, 12, 20, 12)
         badge_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         
-        badge_title = QLabel("⚡ AI Score")
+        badge_title = QLabel("AI Score")
         badge_title.setFont(QFont("Segoe UI", 9))
         badge_title.setStyleSheet("color: #94a3b8; background: transparent;")
         badge_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -465,7 +465,7 @@ class DashboardWidget(QWidget):
         
         # Smart Tip
         tip_frame = QVBoxLayout()
-        tip_title = QLabel("💡 Smart Tip")
+        tip_title = QLabel("Smart Tip")
         tip_title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         tip_title.setStyleSheet("color: #00b4d8; background: transparent;")
         tip_frame.addWidget(tip_title)
@@ -512,7 +512,7 @@ class DashboardWidget(QWidget):
     def update_ml_time(self, time_str):
         """Update ML predicted remaining time"""
         if hasattr(self, 'ml_time_label'):
-            self.ml_time_label.setText(f"🤖 ML Predicted: {time_str}")
+            self.ml_time_label.setText(f"ML Predicted: {time_str}")
     
     def create_recommendations(self):
         """Create recommendations section"""
@@ -523,18 +523,18 @@ class DashboardWidget(QWidget):
         layout.setSpacing(15)
         
         # Title
-        title = QLabel("💡 Power Saving Tips")
+        title = QLabel("Power Saving Tips")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
         
         # Tips
         tips = [
-            "🔅 Reduce screen brightness when not needed",
-            "🔊 Lower system volume to save power",
-            "🔌 Unplug charger when battery is full (80-100%)",
-            "🛑 Close unused applications running in background",
-            "⚙️ Use 'Power Saver' profile on battery"
+            "Reduce screen brightness when not needed",
+            "Lower system volume to save power",
+            "Unplug charger when battery is full (80-100%)",
+            "Close unused applications running in background",
+            "Use 'Power Saver' profile on battery"
         ]
         
         for tip in tips:
@@ -568,11 +568,11 @@ class DashboardWidget(QWidget):
                 self.battery_circle.setValue(percent)
                 
                 if is_charging:
-                    self.charging_status.setText(f"⚡ Plugged in ({percent}%)")
+                    self.charging_status.setText(f"Plugged in ({percent}%)")
                     self.battery_icon.setText("🔌")
                     self.battery_circle.color = QColor("#4CAF50")
                 else:
-                    self.charging_status.setText(f"🔋 On Battery ({percent}%)")
+                    self.charging_status.setText(f"On Battery ({percent}%)")
                     self.battery_icon.setText("🔋")
                     if percent > 50:
                         self.battery_circle.color = QColor("#00b4d8")  # Intel cyan
@@ -583,13 +583,13 @@ class DashboardWidget(QWidget):
                 
                 
                 # Time estimate
-                if battery.secsleft and battery.secsleft not in [psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN]:
+                if not is_charging and battery.secsleft and battery.secsleft not in [psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN]:
                     hours, remainder = divmod(battery.secsleft, 3600)
                     minutes, _ = divmod(remainder, 60)
                     self.time_remaining.setText(f"Estimated: {int(hours)}h {int(minutes)}m remaining")
                 else:
                     if is_charging:
-                        self.time_remaining.setText("Estimated: Charging...")
+                        self.time_remaining.setText("AC connected · runtime estimate paused")
                     else:
                         self.time_remaining.setText("Estimated: Calculating...")
                 
@@ -598,24 +598,23 @@ class DashboardWidget(QWidget):
 
                 # Smart recommendation
                 if is_charging and percent >= 80:
-                    self.recommendation_text.setText("Unplug to preserve battery longevity. Charging to 80% is optimal.")
-                elif is_charging and percent >= 100:
-                    self.recommendation_text.setText("⚠️ Battery fully charged. Unplug now to prevent overcharging.")
-                elif not is_charging and percent <= 20:
-                    self.recommendation_text.setText("🔌 Low battery! Plug in soon or enable Power Saver mode.")
+                    self.recommendation_text.setText("On AC power. Review charge reminders in Settings.")
                 elif not is_charging and percent <= 10:
-                    self.recommendation_text.setText("🚨 Critical battery! Connect charger immediately.")
+                    self.recommendation_text.setText("Critical battery. Connect a charger soon.")
+                elif not is_charging and percent <= 20:
+                    self.recommendation_text.setText("Low battery. Save your work and consider Power Saver.")
                 elif not is_charging and percent > 50:
-                    self.recommendation_text.setText("✅ Battery level healthy. Optimal for normal use.")
+                    self.recommendation_text.setText("Battery level healthy. Optimal for normal use.")
                 elif is_charging:
-                    self.recommendation_text.setText(f"🔋 Charging... Current level: {percent}%")
+                    self.recommendation_text.setText(f"Charging... Current level: {percent}%")
                 else:
-                    self.recommendation_text.setText("💡 Consider reducing brightness to extend battery life.")
+                    self.recommendation_text.setText("Consider reducing brightness to extend battery life.")
             
             else:
                 self.battery_health_label.setText("Health unavailable")
                 self.charging_status.setText("Battery unavailable")
                 self.time_remaining.clear()
+                self.recommendation_text.setText("Check the battery connection and press F5 to retry.")
             self.battery_circle.setVisible(battery is not None)
             # CPU
             cpu_percent = psutil.cpu_percent(interval=0)
@@ -627,7 +626,9 @@ class DashboardWidget(QWidget):
             
             # Disk
             disk = psutil.disk_usage('/')
-            self.disk_card.setValue(f"{disk.percent:.1f}", "%")
+            self.disk_card.setValue(f"{disk.percent:.1f}", "% · Low space" if disk.percent >= 90 else "%")
+            self.disk_card.title_label.setText("Storage · review Settings" if disk.percent >= 90 else "Disk usage")
+            self.disk_card.setToolTip(f"{disk.free / 2**30:.1f} GiB free. Review Windows Settings → System → Storage.")
             
             # Processes
             process_count = len(psutil.pids())
@@ -636,7 +637,7 @@ class DashboardWidget(QWidget):
             # Network - Calculate current speed
             import time
             net_io = psutil.net_io_counters()
-            current_time = time.time()
+            current_time = time.monotonic()
             
             if self._last_net_io is not None and self._last_net_time is not None:
                 time_delta = current_time - self._last_net_time
@@ -645,7 +646,9 @@ class DashboardWidget(QWidget):
                                   (self._last_net_io.bytes_sent + self._last_net_io.bytes_recv)
                     speed_kbps = (bytes_delta / time_delta) / 1024  # KB/s
                     
-                    if speed_kbps >= 1024:
+                    if bytes_delta < 0:
+                        self.network_card.setValue("--", "Counter reset")
+                    elif speed_kbps >= 1024:
                         self.network_card.setValue(f"{speed_kbps/1024:.1f}", "MB/s")
                     else:
                         self.network_card.setValue(f"{speed_kbps:.0f}", "KB/s")
@@ -665,7 +668,7 @@ class DashboardWidget(QWidget):
             # GPU monitoring
             if GPU_AVAILABLE:
                 try:
-                    gpus = GPUtil.getGPUs()
+                    gpus = getattr(self, "gpu_sample", [])
                     if gpus:
                         gpu = gpus[0]  # Primary GPU
                         # GPU Usage
@@ -680,7 +683,7 @@ class DashboardWidget(QWidget):
                         else:
                             self.gpu_temp_card.setValue("N/A", "")
                     else:
-                        self.gpu_card.setValue("N/A", "No GPU")
+                        self.gpu_card.setValue("N/A", "Unavailable")
                         self.gpu_mem_card.setValue("N/A", "")
                         self.gpu_temp_card.setValue("N/A", "")
                 except Exception as e:
@@ -709,10 +712,16 @@ class DashboardWidget(QWidget):
         if not GPU_AVAILABLE and gpu is None:
             gpu = query(["wmic", "path", "win32_videocontroller", "get", "Name"]).splitlines()
             gpu = next((line.strip() for line in gpu[1:] if line.strip()), "N/A")
-        return scheme, gpu, self.window_health.get_cpu_temperature()
+        gpu_sample = []
+        if GPU_AVAILABLE:
+            try:
+                gpu_sample = GPUtil.getGPUs()
+            except Exception:
+                logger.exception("GPU readings unavailable")
+        return scheme, gpu, self.window_health.get_cpu_temperature(), gpu_sample
 
     def show_hardware(self, result):
-        scheme, self.gpu_name, temperature = result
+        scheme, self.gpu_name, temperature, self.gpu_sample = result
         import time
         self.observed_plan = (scheme.split("(")[-1].rstrip(")") or None, time.monotonic())
         self.power_card.setValue(scheme.split("(")[-1].rstrip(")") or "N/A", "")

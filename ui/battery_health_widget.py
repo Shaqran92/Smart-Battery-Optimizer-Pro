@@ -27,7 +27,7 @@ class BatteryHealthWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet("""
             QScrollArea { border: none; background-color: transparent; }
             QScrollBar:vertical {
@@ -93,7 +93,7 @@ class BatteryHealthWidget(QWidget):
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(6)
         
-        title = QLabel("🔋 Battery Health Monitor")
+        title = QLabel("Battery Health Monitor")
         title.setFont(QFont("Segoe UI", 18, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
@@ -131,7 +131,7 @@ class BatteryHealthWidget(QWidget):
         grid.addWidget(self.full_capacity_card, 0, 2)
         
         # Cycle count
-        self.cycle_card = StatCard("🔄", "Cycle Count", "0", "cycles")
+        self.cycle_card = StatCard("🔄", "Firmware cycles", "0", "cycles")
         self.cycle_card.setMinimumHeight(85)
         grid.addWidget(self.cycle_card, 0, 3)
         
@@ -146,7 +146,7 @@ class BatteryHealthWidget(QWidget):
         grid.addWidget(self.charge_rate_card, 1, 1)
         
         # Discharge rate
-        self.discharge_rate_card = StatCard("📊", "Discharge", "0", "W")
+        self.discharge_rate_card = StatCard("📊", "Estimated discharge", "0", "W")
         self.discharge_rate_card.setMinimumHeight(85)
         grid.addWidget(self.discharge_rate_card, 1, 2)
         
@@ -165,7 +165,7 @@ class BatteryHealthWidget(QWidget):
         layout.setSpacing(16)
         
         # Title
-        title = QLabel("📈 Battery Analytics")
+        title = QLabel("Battery Analytics")
         title.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
@@ -173,6 +173,7 @@ class BatteryHealthWidget(QWidget):
         # Health chart (pie/donut)
         from charts.battery_charts import BatteryHealthChart
         self.health_chart = BatteryHealthChart()
+        self.health_chart.hide()
         layout.addWidget(self.health_chart)
         
         # History chart
@@ -190,19 +191,19 @@ class BatteryHealthWidget(QWidget):
         layout.setSpacing(12)
         
         # Refresh button
-        refresh_btn = AnimatedButton("🔄 Refresh Data")
+        refresh_btn = AnimatedButton("Refresh Data")
         refresh_btn.clicked.connect(self.refresh_health_data)
         layout.addWidget(refresh_btn)
         
         # Export button
-        export_btn = AnimatedButton("📊 Export Report")
+        export_btn = AnimatedButton("Export Report")
         export_btn._color = QColor("#FF9800")
         export_btn._hover_color = QColor("#F57C00")
         export_btn.clicked.connect(self.export_battery_report)
         layout.addWidget(export_btn)
         
         # Calibrate button
-        calibrate_btn = AnimatedButton("⚙️ Calibrate Battery")
+        calibrate_btn = AnimatedButton("Calibrate Battery")
         calibrate_btn._color = QColor("#9C27B0")
         calibrate_btn._hover_color = QColor("#7B1FA2")
         calibrate_btn.clicked.connect(self.calibrate_battery)
@@ -225,6 +226,9 @@ class BatteryHealthWidget(QWidget):
         self.health_chart.setVisible(available)
         if available:
             self.health_chart.update_health(metrics["health_percent"], metrics["design_capacity"], metrics["full_charge_capacity"])
+        self.discharge_rate_card.setToolTip("Estimate in watts = full capacity (Wh) × remaining fraction / Windows runtime (hours). Unavailable on AC.")
+        if metrics.get("power_plugged"):
+            self.discharge_rate_card.setValue("On AC", "")
         self.history_chart.update_chart(self.battery_health_manager.history["records"][-100:])
 
     def refresh_health_data(self):

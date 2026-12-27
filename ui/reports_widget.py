@@ -34,7 +34,7 @@ class ReportsWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet(SCROLLBAR_STYLE)
 
         content = QWidget()
@@ -67,9 +67,9 @@ class ReportsWidget(QWidget):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
         for text, handler in [
-            ("🔋 Battery Health", self.generate_health_report),
-            ("⚡ Performance", self.generate_performance_report),
-            ("📊 Weekly Summary", self.generate_weekly_report),
+            ("Battery Health", self.generate_health_report),
+            ("Performance", self.generate_performance_report),
+            ("Weekly Summary", self.generate_weekly_report),
         ]:
             btn = AnimatedButton(text)
             btn.setFixedHeight(36)
@@ -120,7 +120,7 @@ class ReportsWidget(QWidget):
         hist_header.addWidget(hist_title)
         hist_header.addStretch()
 
-        open_folder_btn = AnimatedButton("📂 Open Folder")
+        open_folder_btn = AnimatedButton("Open Folder")
         open_folder_btn.setFixedHeight(32)
         open_folder_btn.clicked.connect(self.open_reports_folder)
         hist_header.addWidget(open_folder_btn)
@@ -151,13 +151,13 @@ class ReportsWidget(QWidget):
     def _get_battery_data(self):
         data = {"generated_at": datetime.now().isoformat(), "battery": {}, "system": {}}
         try:
-            battery = psutil.sensors_battery()
-            if battery:
-                data["battery"] = {
-                    "percent": battery.percent,
-                    "power_plugged": battery.power_plugged,
-                    "seconds_left": battery.secsleft if battery.secsleft > 0 else None,
-                }
+            metrics = getattr(self.window(), "metrics", {}) or {}
+            if metrics:
+                data["battery"] = {key: metrics.get(key) for key in (
+                    "timestamp", "percent", "power_plugged", "health_percent", "cycle_count",
+                    "design_capacity", "full_charge_capacity", "wear_level", "discharge_rate", "discharge_source")}
+                data["battery"]["seconds_left"] = (metrics.get("secsleft") if not metrics["power_plugged"]
+                                                  and (metrics.get("secsleft") or 0) > 0 else None)
             data["system"] = {
                 "cpu_percent": psutil.cpu_percent(),
                 "memory_percent": psutil.virtual_memory().percent,
@@ -173,41 +173,38 @@ class ReportsWidget(QWidget):
         report_text = self._format_health_report(data)
         self.preview_text.setPlainText(report_text)
         filename = f"health_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-        (self.reports_dir / filename).write_text(json.dumps(data, indent=2))
+        (self.reports_dir / filename).write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self.preview_text.append(f"Saved to {self.reports_dir / filename}")
         self._refresh_report_list()
 
     def generate_performance_report(self):
         data = self._get_battery_data()
-        data["processes"] = []
-        try:
-            for proc in psutil.process_iter(['name', 'cpu_percent', 'memory_info']):
-                try:
-                    info = proc.info
-                    if info.get('cpu_percent', 0) and info['cpu_percent'] > 1:
-                        mem = info.get('memory_info')
-                        data["processes"].append({
-                            "name": info['name'],
-                            "cpu": info['cpu_percent'],
-                            "memory_mb": mem.rss / (1024*1024) if mem else 0,
-                        })
-                except Exception:
-                    pass
-            data["processes"].sort(key=lambda x: x["cpu"], reverse=True)
-            data["processes"] = data["processes"][:20]
-        except Exception:
-            pass
+        from cpu_sampling import shared_sample as sample
+        from utils.thread_pool import thread_pool
+        if getattr(self, "sampling", False):
+            return
+        self.sampling = True
+        self.preview_text.setPlainText("Sampling CPU activity…")
+        thread_pool.run_async(sample, on_result=lambda result: self.performance_ready(data, result),
+                              on_error=lambda error: self.preview_text.setPlainText(f"Sample failed. Retry Performance. {error}"),
+                              on_complete=lambda: setattr(self, "sampling", False))
 
+    def performance_ready(self, data, result):
+        data["system"]["cpu_percent"], rows = result
+        data["processes"] = [dict(name=row["name"], pid=row["pid"], cpu=row["cpu_percent"],
+                                  memory_mb=row["memory_mb"]) for row in rows[:20]]
         report_text = "=== Performance Report ===\n"
         report_text += f"Generated: {data['generated_at']}\n\n"
         report_text += f"CPU Usage: {data['system'].get('cpu_percent', 0)}%\n"
         report_text += f"Memory Usage: {data['system'].get('memory_percent', 0)}%\n\n"
-        report_text += "Top Processes:\n"
+        report_text += "Top processes (% of machine CPU, idle excluded):\n"
         for p in data.get("processes", [])[:10]:
-            report_text += f"  {p['name']}: CPU {p['cpu']:.1f}%, RAM {p['memory_mb']:.0f}MB\n"
+            report_text += f"  {p['name']}: CPU {p['cpu']:.1f}%, RAM {p['memory_mb'] if p['memory_mb'] is not None else 'unavailable'} MB\n"
 
         self.preview_text.setPlainText(report_text)
         filename = f"perf_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-        (self.reports_dir / filename).write_text(json.dumps(data, indent=2))
+        (self.reports_dir / filename).write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self.preview_text.append(f"Saved to {self.reports_dir / filename}")
         self._refresh_report_list()
 
     def show_trends(self):
@@ -246,6 +243,14 @@ class ReportsWidget(QWidget):
         if path:
             try:
                 report = environment_report(self.window().battery_health.repository)
+                timings = list(getattr(self.window(), "timings", ()))
+                if timings:
+                    from math import ceil
+                    report["sample_count"] = len(timings)
+                    for index, key in enumerate(("collection", "ui_processing", "event_loop_delay")):
+                        values = sorted(row[index] for row in timings)
+                        for p in (50, 95):
+                            report[f"{key}_p{p}_ms"] = round(values[ceil(p * len(values) / 100) - 1], 2)
                 contents = json.dumps(report, indent=2)
                 Path(path).write_text(contents, encoding="utf-8")
                 self.preview_text.setPlainText(contents)
@@ -266,7 +271,8 @@ class ReportsWidget(QWidget):
             self.preview_text.setPlainText("Weekly battery summary\n" + "\n".join(
                 f"{row['day']}   {row['minimum']}–{row['maximum']}%   Mean {row['average']}% ({row['samples']} samples)" for row in days))
             filename = now.strftime("weekly_%Y%m%d_%H%M%S.json")
-            (self.reports_dir / filename).write_text(json.dumps(data, indent=2))
+            (self.reports_dir / filename).write_text(json.dumps(data, indent=2), encoding="utf-8")
+            self.preview_text.append(f"Saved to {self.reports_dir / filename}")
             self._refresh_report_list()
         except Exception as error:
             QMessageBox.warning(self, "Report unavailable", str(error))
@@ -287,9 +293,10 @@ class ReportsWidget(QWidget):
         )
         if filepath:
             data = self._get_battery_data()
-            with open(filepath, 'w', newline='') as f:
+            with open(filepath, 'w', newline='', encoding="utf-8-sig") as f:
                 writer = csv.writer(f)
                 writer.writerow(["Metric", "Value"])
+                writer.writerow(["generated_at", data["generated_at"]])
                 for key, val in data.get("battery", {}).items():
                     writer.writerow([f"battery_{key}", val])
                 for key, val in data.get("system", {}).items():
@@ -300,7 +307,13 @@ class ReportsWidget(QWidget):
         lines = ["=== Battery Health Report ===", f"Generated: {data['generated_at']}", ""]
         bat = data.get("battery", {})
         lines.append(f"Battery Level: {bat.get('percent', '--')}%")
-        lines.append(f"Charging: {'Yes' if bat.get('power_plugged') else 'No'}")
+        lines.append("Power source: " + ("AC" if bat.get("power_plugged") else "Battery" if bat else "Unavailable"))
+        for key, title, unit in (("timestamp", "Sample time (local)", ""), ("health_percent", "Health", "%"),
+                                 ("full_charge_capacity", "Full capacity", " mWh"), ("design_capacity", "Design capacity", " mWh"),
+                                 ("cycle_count", "Firmware cycles", ""), ("discharge_rate", "Estimated discharge", " W")):
+            value = bat.get(key)
+            lines.append(f"{title}: " + (f"{value}{unit}" if value is not None else "Unavailable"))
+        lines.append("Health = full / design capacity. Discharge uses remaining capacity and OS runtime while unplugged.")
         secs = bat.get("seconds_left")
         if secs and secs > 0:
             lines.append(f"Time Remaining: {secs // 3600}h {(secs % 3600) // 60}m")
@@ -315,10 +328,10 @@ class ReportsWidget(QWidget):
     def _refresh_report_list(self):
         files = sorted(self.reports_dir.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
         self.reports_table.setRowCount(len(files))
-        type_map = {"health": "🔋 Health", "perf": "⚡ Performance", "weekly": "📊 Weekly"}
+        type_map = {"health": "Health", "perf": "Performance", "weekly": "Weekly"}
         for i, f in enumerate(files[:50]):
             self.reports_table.setItem(i, 0, QTableWidgetItem(f.name))
-            rtype = "📄 Other"
+            rtype = "Other"
             for key, label in type_map.items():
                 if key in f.name:
                     rtype = label

@@ -21,6 +21,10 @@ class BatteryHistoryChart(QWidget):
         
         # Create chart
         self.chart = QChart()
+        self.chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        self.chart.setBackgroundBrush(QColor("#151e2d"))
+        self.chart.setPlotAreaBackgroundBrush(QColor("#101b2a"))
+        self.chart.setPlotAreaBackgroundVisible(True)
         self.chart.setTitle("Battery Level History")
         self.chart.setAnimationOptions(QChart.AnimationOption.SeriesAnimations)
         
@@ -37,7 +41,8 @@ class BatteryHistoryChart(QWidget):
         
         # Create axes
         self.axis_x = QDateTimeAxis()
-        self.axis_x.setFormat("hh:mm")
+        self.axis_x.setFormat("dd MMM hh:mm")
+        self.axis_x.setTickCount(4)
         self.axis_x.setTitleText("Time")
         
         self.axis_y = QValueAxis()
@@ -62,6 +67,7 @@ class BatteryHistoryChart(QWidget):
         """Update chart with battery history"""
         try:
             self.series.clear()
+            self.chart.setTitle("Battery level · last 100 samples" if len(history_data) >= 2 else "Waiting for two battery samples")
             if not history_data:
                 return
             
@@ -75,7 +81,7 @@ class BatteryHistoryChart(QWidget):
                     self.series.append(qdt.toMSecsSinceEpoch(), percent)
             
             # Update X axis range
-            if len(history_data) > 0:
+            if len(history_data) > 1:
                 first_time = datetime.fromisoformat(history_data[0]["timestamp"])
                 last_time = datetime.fromisoformat(history_data[-1]["timestamp"])
                 
@@ -102,6 +108,10 @@ class BatteryHealthChart(QWidget):
         
         # Create chart
         self.chart = QChart()
+        self.chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        self.chart.setBackgroundBrush(QColor("#151e2d"))
+        self.chart.setPlotAreaBackgroundBrush(QColor("#101b2a"))
+        self.chart.setPlotAreaBackgroundVisible(True)
         self.chart.setTitle("Battery Health Overview")
         self.chart.setAnimationOptions(QChart.AnimationOption.SeriesAnimations)
         self.chart.legend().setVisible(True)

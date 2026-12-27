@@ -145,7 +145,8 @@ jobs:
   release:
     name: Create Release
     needs: [build-windows]
-    if: github.event_name == 'release'
+    # Keep verified binaries paired with their published checksums.
+    if: github.event_name == 'release' && !contains(github.event.release.assets.*.name, 'SHA256SUMS.txt')
     runs-on: ubuntu-latest
     
     steps:

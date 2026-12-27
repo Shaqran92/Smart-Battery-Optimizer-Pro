@@ -208,7 +208,7 @@ class TemperatureWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet(SCROLLBAR_STYLE)
 
         content = QWidget()
@@ -222,7 +222,7 @@ class TemperatureWidget(QWidget):
         header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
         layout.addWidget(header)
 
-        subtitle = QLabel("Real-time thermal monitoring and safety alerts")
+        subtitle = QLabel("CPU sensor readings · Temperature alone cannot confirm throttling.")
         subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
         subtitle.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; background: transparent;")
         layout.addWidget(subtitle)
@@ -236,6 +236,7 @@ class TemperatureWidget(QWidget):
         gauge_layout.setContentsMargins(20, 20, 20, 20)
         gauge_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.gauge = TemperatureGauge()
+        self.gauge.hide()
         gauge_layout.addWidget(self.gauge, alignment=Qt.AlignmentFlag.AlignCenter)
         top_row.addWidget(gauge_card)
 
@@ -255,7 +256,7 @@ class TemperatureWidget(QWidget):
             ("avg", "Average (Session)", "--"),
             ("min", "Minimum", "--"),
             ("max", "Maximum", "--"),
-            ("throttle", "Thermal Throttling", "No"),
+            ("throttle", "Thermal Throttling", "Unknown"),
             ("zone", "Current Zone", "--"),
         ]:
             row = QHBoxLayout()
@@ -286,6 +287,7 @@ class TemperatureWidget(QWidget):
         chart_layout.addWidget(chart_title)
 
         self.temp_chart = TempHistoryChart()
+        self.temp_chart.hide()
         chart_layout.addWidget(self.temp_chart)
         layout.addWidget(chart_card)
 
@@ -316,8 +318,9 @@ class TemperatureWidget(QWidget):
         self.setLayout(outer)
 
     def start_updates(self):
-        self.update_timer = QTimer()
-        self.update_timer.timeout.connect(self._update_data)
+        if not hasattr(self, "update_timer"):
+            self.update_timer = QTimer(self)
+            self.update_timer.timeout.connect(self._update_data)
         self.update_timer.start(3000)
         self._update_data()
 
@@ -327,26 +330,43 @@ class TemperatureWidget(QWidget):
 
     def _get_cpu_temp(self):
         try:
+            self.sensor_status = "No supported CPU temperature sensor"
             temps = psutil.sensors_temperatures()
             if temps:
-                for name in ['coretemp', 'k10temp', 'acpitz', 'thermal']:
+                for name in ['coretemp', 'k10temp', 'zenpower']:
                     if name in temps and temps[name]:
                         return temps[name][0].current
-                for name, readings in temps.items():
-                    if readings:
-                        return readings[0].current
+        except AttributeError:
+            self.sensor_status = "Temperature interface unsupported"
+        except (PermissionError, psutil.AccessDenied):
+            self.sensor_status = "Permission denied reading CPU temperature"
         except Exception:
-            pass
+            self.sensor_status = "Sensor query failed. Retrying on the next update."
+            logger.exception("CPU sensor query failed")
         return None
 
     def _update_data(self):
         try:
-            temp = self._get_cpu_temp()
+            if getattr(self, "pending", False):
+                return
+            from utils.thread_pool import thread_pool
+            self.pending = True
+            thread_pool.run_async(self._get_cpu_temp, on_result=self.show_temperature,
+                                  on_complete=lambda: setattr(self, "pending", False))
+        except Exception:
+            self.pending = False
+            logger.exception("Temperature sampling failed")
+
+    def show_temperature(self, temp):
+        try:
             self.gauge.setVisible(temp is not None)
             if temp is None:
                 self.temp_stats["current"].setText("N/A")
-                self.tips_label.setText("Temperature sensor unavailable")
+                self.temp_chart.setVisible(False)
+                self.temp_stats["zone"].setText("Unknown")
+                self.tips_label.setText(getattr(self, "sensor_status", "CPU sensor unavailable"))
                 return
+            self.temp_chart.setVisible(True)
             self.current_temp = temp
             self.temp_history.append(temp)
             self.time_labels.append(datetime.now().strftime("%H:%M"))
@@ -364,10 +384,7 @@ class TemperatureWidget(QWidget):
                 self.temp_stats["min"].setText(f"{min(hist):.1f}°C")
                 self.temp_stats["max"].setText(f"{max(hist):.1f}°C")
 
-            self.temp_stats["throttle"].setText("Yes ⚠️" if temp > 85 else "No ✅")
-            self.temp_stats["throttle"].setStyleSheet(
-                f"color: {Colors.ERROR if temp > 85 else Colors.SUCCESS}; background: transparent;"
-            )
+            self.temp_stats["throttle"].setText("Unknown")
             self.temp_stats["zone"].setText(self.gauge._temp_zone(temp))
             self._update_tips(temp)
         except Exception as e:
@@ -376,11 +393,11 @@ class TemperatureWidget(QWidget):
     def _update_tips(self, temp):
         tips = []
         if temp > 85:
-            tips += ["🔴 CRITICAL: CPU is thermally throttling!", "  Close heavy applications immediately."]
+            tips += ["High CPU temperature. Throttling is unconfirmed.", "  Close heavy applications immediately."]
         elif temp > 70:
-            tips += ["🟠 Temperature is elevated.", "  Consider closing resource-intensive apps."]
+            tips += ["Temperature is elevated.", "  Consider closing resource-intensive apps."]
         elif temp > 50:
-            tips.append("🟡 Warm but normal under load. Ensure good airflow.")
+            tips.append("Warm but normal under load. Ensure good airflow.")
         else:
-            tips.append("✅ Temperature is optimal. Cool temps extend battery life.")
+            tips.append("Temperature is optimal. Cool temps extend battery life.")
         self.tips_label.setText("\n".join(tips))

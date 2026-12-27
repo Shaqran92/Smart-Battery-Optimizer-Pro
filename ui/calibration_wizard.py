@@ -52,7 +52,7 @@ class CalibrationWizard(QDialog):
         layout.setSpacing(20)
         
         # Header
-        header = QLabel("🔋 Battery Calibration Wizard")
+        header = QLabel("Battery Calibration Wizard")
         header.setFont(QFont("Segoe UI", 20, QFont.Weight.Bold))
         header.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(header)
@@ -261,7 +261,7 @@ class CalibrationWizard(QDialog):
         card_layout.setContentsMargins(20, 20, 20, 20)
         card_layout.setSpacing(15)
         
-        title = QLabel("✅ Calibration Complete!")
+        title = QLabel("Calibration Complete!")
         title.setFont(QFont("Segoe UI", 16, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8;")
         card_layout.addWidget(title)
@@ -332,13 +332,13 @@ class CalibrationWizard(QDialog):
         battery = psutil.sensors_battery()
         if battery:
             if battery.power_plugged:
-                self.drain_status.setText("⚠️ Please unplug the charger to begin draining")
+                self.drain_status.setText("Please unplug the charger to begin draining")
                 self.drain_status.setStyleSheet("color: #FF9800;")
             elif battery.percent <= 5:
-                self.drain_status.setText("✅ Battery is low enough! Click Next to continue.")
+                self.drain_status.setText("Battery is low enough! Click Next to continue.")
                 self.drain_status.setStyleSheet("color: #4CAF50;")
             else:
-                self.drain_status.setText(f"🔋 Current: {battery.percent}% - Continue using until 5%")
+                self.drain_status.setText(f"Current: {battery.percent}% - Continue using until 5%")
                 self.drain_status.setStyleSheet("color: #00b4d8;")
                 
     def update_charge_status(self):
@@ -346,13 +346,13 @@ class CalibrationWizard(QDialog):
         battery = psutil.sensors_battery()
         if battery:
             if not battery.power_plugged:
-                self.charge_status.setText("⚠️ Please plug in the charger")
+                self.charge_status.setText("Please plug in the charger")
                 self.charge_status.setStyleSheet("color: #FF9800;")
             elif battery.percent >= 100:
-                self.charge_status.setText("✅ Fully charged! Click Next to complete.")
+                self.charge_status.setText("Fully charged! Click Next to complete.")
                 self.charge_status.setStyleSheet("color: #4CAF50;")
             else:
-                self.charge_status.setText(f"🔌 Charging: {battery.percent}% - Wait for 100%")
+                self.charge_status.setText(f"Charging: {battery.percent}% - Wait for 100%")
                 self.charge_status.setStyleSheet("color: #00b4d8;")
                 
     def complete_calibration(self):

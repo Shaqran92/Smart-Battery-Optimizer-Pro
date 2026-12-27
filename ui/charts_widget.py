@@ -101,7 +101,7 @@ class ChartsWidget(QWidget):
         layout = QHBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
         
-        title = QLabel("📊 Analytics & Charts")
+        title = QLabel("Analytics & Charts")
         title.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
@@ -139,14 +139,15 @@ class ChartsWidget(QWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(20, 20, 20, 20)
         
-        title = QLabel("🔋 Battery Level History")
+        title = QLabel("Battery Level History")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
         
         # Create chart
         self.battery_chart = QChart()
-        self.battery_chart.setBackgroundVisible(False)
+        self.battery_chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        self.battery_chart.setBackgroundBrush(QColor("#151e2d"))
         self.battery_chart.setMargins(Qt.Orientations())
         self.battery_chart.legend().hide()
         self.battery_chart.setAnimationOptions(QChart.AnimationOption.SeriesAnimations)
@@ -202,13 +203,14 @@ class ChartsWidget(QWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(20, 20, 20, 20)
         
-        title = QLabel("💻 CPU Usage")
+        title = QLabel("CPU Usage")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
         
         self.cpu_chart = QChart()
-        self.cpu_chart.setBackgroundVisible(False)
+        self.cpu_chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        self.cpu_chart.setBackgroundBrush(QColor("#151e2d"))
         self.cpu_chart.legend().hide()
         self.cpu_chart.setAnimationOptions(QChart.AnimationOption.NoAnimation)
         
@@ -255,13 +257,14 @@ class ChartsWidget(QWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(20, 20, 20, 20)
         
-        title = QLabel("🧠 RAM Usage")
+        title = QLabel("RAM Usage")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
         
         self.ram_chart = QChart()
-        self.ram_chart.setBackgroundVisible(False)
+        self.ram_chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        self.ram_chart.setBackgroundBrush(QColor("#151e2d"))
         self.ram_chart.legend().hide()
         self.ram_chart.setAnimationOptions(QChart.AnimationOption.NoAnimation)
         
@@ -308,13 +311,14 @@ class ChartsWidget(QWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(20, 20, 20, 20)
         
-        title = QLabel("⚡ Discharge Rate")
+        title = QLabel("Discharge Rate")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
         
         self.discharge_chart = QChart()
-        self.discharge_chart.setBackgroundVisible(False)
+        self.discharge_chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        self.discharge_chart.setBackgroundBrush(QColor("#151e2d"))
         self.discharge_chart.legend().hide()
         
         self.discharge_series = QLineSeries()
@@ -360,13 +364,14 @@ class ChartsWidget(QWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(20, 20, 20, 20)
         
-        title = QLabel("📈 Daily Usage Pattern")
+        title = QLabel("Daily Usage Pattern")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
         
         self.pattern_chart = QChart()
-        self.pattern_chart.setBackgroundVisible(False)
+        self.pattern_chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        self.pattern_chart.setBackgroundBrush(QColor("#151e2d"))
         self.pattern_chart.legend().hide()
         
         # Create bar series with hour data

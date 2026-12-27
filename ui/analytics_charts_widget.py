@@ -1,188 +1,228 @@
 """
 Analytics Charts Widget - Custom-painted charts for battery & system data
 """
+
 import logging
+import math
 from collections import deque
 from datetime import datetime
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QScrollArea, QGridLayout
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QScrollArea,
+    QGridLayout,
 )
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
 from PyQt6.QtGui import (
-    QPainter, QColor, QPen, QBrush, QFont,
-    QPainterPath, QLinearGradient
+    QPainter,
+    QColor,
+    QPen,
+    QBrush,
+    QFont,
+    QPainterPath,
+    QLinearGradient,
 )
 import psutil
 
 from ui.custom_widgets import ModernCard
-from ui.theme import Colors, Fonts, SCROLLBAR_STYLE
+from ui.theme import Colors, Fonts, SCROLLBAR_STYLE, TABLE_STYLE
 
 logger = logging.getLogger(__name__)
 
 
 class LineChart(QWidget):
-    """Clean line chart with gradient fill"""
+    """Percent series or observed/forecast rates with a shared zero baseline."""
 
-    def __init__(self, title="", color=Colors.ACCENT, parent=None):
+    def __init__(self, title="", color=Colors.ACCENT, parent=None, rates=False):
         super().__init__(parent)
-        self.title = title
-        self.color = color
-        self.data = []
-        self.labels = []
-        self.setMinimumHeight(160)
+        self.title, self.color, self.rates = title, color, rates
+        self.data, self.labels, self.forecasts = [], [], []
+        self.cursor = None
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(title)
+        self.setMinimumSize(290, 190)
+        if rates:
+            self.setFixedHeight(200)
 
-    def set_data(self, data, labels=None):
+    def set_data(self, data, labels=None, forecasts=None):
         self.data = list(data)
-        self.labels = list(labels) if labels else []
+        self.labels = list(labels or [])
+        self.forecasts = list(forecasts or [])
+        self.cursor = None
+        self.setAccessibleDescription(
+            " | ".join(self.describe(i) for i in range(len(self.data))) or "No data"
+        )
         self.update()
+
+    def describe(self, i):
+        label = self.labels[i] if i < len(self.labels) else str(i + 1)
+        value = self.data[i]
+        unit = " pts/h" if self.rates else "%"
+        detail = f"{label}   {value:.1f}{unit}"
+        if i < len(self.forecasts) and self.forecasts[i] is not None:
+            detail += f"   forecast {self.forecasts[i]:.1f}"
+        return detail
+
+    def mouseMoveEvent(self, event):
+        if self.data:
+            ratio = (event.position().x() - 46) / max(1, self.width() - 62)
+            self.cursor = round(max(0, min(1, ratio)) * (len(self.data) - 1))
+            self.update()
+
+    def leaveEvent(self, event):
+        self.cursor = None
+        self.update()
+
+    def keyPressEvent(self, event):
+        if self.data and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            i = len(self.data) - 1 if self.cursor is None else self.cursor
+            self.cursor = min(
+                len(self.data) - 1,
+                max(0, i + (1 if event.key() == Qt.Key.Key_Right else -1)),
+            )
+            self.update()
+            return
+        super().keyPressEvent(event)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
         w, h = self.width(), self.height()
-        ml, mr, mt, mb = 40, 12, 28, 22
-        cw, ch = w - ml - mr, h - mt - mb
-
-        # Title
         painter.setPen(QColor(Colors.TEXT_PRIMARY))
         painter.setFont(QFont(Fonts.FAMILY, 10, QFont.Weight.DemiBold))
-        painter.drawText(ml, 18, self.title)
-
-        if not self.data or cw <= 0 or ch <= 0:
-            painter.end()
-            return
-
-        # Grid
-        painter.setPen(QPen(QColor(Colors.BORDER), 1))
-        for i in range(5):
-            y = mt + int(ch * i / 4)
-            painter.drawLine(ml, y, w - mr, y)
-
-        # Y-axis labels
-        painter.setPen(QColor(Colors.TEXT_MUTED))
-        painter.setFont(QFont(Fonts.FAMILY, 7))
-        max_val = max(self.data) if max(self.data) > 0 else 100
-        for i in range(5):
-            y = mt + int(ch * i / 4)
-            val = max_val * (1 - i / 4)
-            painter.drawText(2, y + 4, f"{val:.0f}")
-
-        # Data points
-        n = len(self.data)
-        if n < 2:
-            painter.end()
-            return
-
-        points = []
-        for i, val in enumerate(self.data):
-            x = ml + cw * i / (n - 1)
-            y = mt + ch * (1 - min(val / max_val, 1.0))
-            points.append(QPointF(x, y))
-
-        # Gradient fill
-        fill_path = QPainterPath()
-        fill_path.moveTo(points[0].x(), mt + ch)
-        for p in points:
-            fill_path.lineTo(p)
-        fill_path.lineTo(points[-1].x(), mt + ch)
-        fill_path.closeSubpath()
-
-        grad = QLinearGradient(0, mt, 0, mt + ch)
-        c = QColor(self.color)
-        c.setAlpha(40)
-        grad.setColorAt(0, c)
-        c.setAlpha(0)
-        grad.setColorAt(1, c)
-        painter.setBrush(QBrush(grad))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawPath(fill_path)
-
-        # Line
-        painter.setPen(QPen(QColor(self.color), 2))
-        for i in range(n - 1):
-            painter.drawLine(points[i], points[i + 1])
-
-        # X labels
-        if self.labels:
+        painter.drawText(10, 18, self.title)
+        if self.hasFocus():
+            painter.drawRect(self.rect().adjusted(1, 1, -2, -2))
+        if not self.data:
             painter.setPen(QColor(Colors.TEXT_MUTED))
-            painter.setFont(QFont(Fonts.FAMILY, 7))
-            step = max(1, len(self.labels) // 6)
-            for i in range(0, len(self.labels), step):
-                if i < n:
-                    x = ml + cw * i / (n - 1)
-                    painter.drawText(int(x) - 10, h - 4, self.labels[i])
+            painter.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignCenter,
+                (
+                    "Waiting for unplugged history"
+                    if self.rates
+                    else "Waiting for a sample"
+                ),
+            )
+            painter.end()
+            return
+        i = self.cursor if self.cursor is not None else len(self.data) - 1
+        painter.setFont(QFont(Fonts.FAMILY, 9))
+        painter.setPen(QColor(self.color))
+        painter.drawText(10, 39, self.describe(i))
+        maximum = 100
+        if self.rates:
+            peak = max(self.data + [v for v in self.forecasts if v is not None])
+            maximum = max(4, 4 * math.ceil(peak / 4))
+        left, top, right, bottom = 46, 54, w - 16, h - 26
+        for tick in range(5):
+            y = round(bottom - tick * (bottom - top) / 4)
+            painter.setPen(QColor(Colors.BORDER))
+            painter.drawLine(left, y, right, y)
+            painter.setPen(QColor(Colors.TEXT_MUTED))
+            painter.drawText(
+                4, y + 4, f"{maximum * tick / 4:.0f}" + ("" if self.rates else "%")
+            )
 
+        def point(index, value):
+            return QPointF(
+                left + (right - left) * index / max(1, len(self.data) - 1),
+                bottom - (bottom - top) * value / maximum,
+            )
+
+        points = [point(j, v) for j, v in enumerate(self.data)]
+        if len(points) > 1:
+            path = QPainterPath(points[0])
+            for pos in points[1:]:
+                path.lineTo(pos)
+            area = QPainterPath(path)
+            area.lineTo(right, bottom)
+            area.lineTo(left, bottom)
+            gradient = QLinearGradient(0, top, 0, bottom)
+            shade = QColor(self.color)
+            shade.setAlpha(85)
+            gradient.setColorAt(0, shade)
+            shade.setAlpha(5)
+            gradient.setColorAt(1, shade)
+            painter.fillPath(area, QBrush(gradient))
+            painter.setPen(QPen(QColor(self.color), 2))
+            painter.drawPath(path)
+        previous = None
+        for j, forecast in enumerate(self.forecasts):
+            if forecast is None:
+                previous = None
+                continue
+            pos = point(j, forecast)
+            painter.setPen(QPen(QColor("#ffbf69"), 2, Qt.PenStyle.DashLine))
+            if previous is not None:
+                painter.drawLine(previous, pos)
+            painter.drawEllipse(pos, 2, 2)
+            previous = pos
+        painter.setPen(QPen(QColor("#94a3b8"), 1, Qt.PenStyle.DotLine))
+        painter.drawLine(points[i], QPointF(points[i].x(), bottom))
+        painter.setBrush(QColor(self.color))
+        painter.setPen(QColor("#ffffff"))
+        painter.drawEllipse(points[i], 4, 4)
+        painter.setPen(QColor(Colors.TEXT_MUTED))
+        if self.labels:
+            for j in sorted({0, (len(points) - 1) // 2, len(points) - 1}):
+                if j < len(self.labels):
+                    painter.drawText(
+                        min(w - 76, int(points[j].x()) - 25), h - 5, self.labels[j]
+                    )
         painter.end()
 
 
 class BarChart(QWidget):
-    """Vertical bar chart"""
+    """Horizontal bars keep long process names readable."""
 
     def __init__(self, title="", color=Colors.ACCENT, parent=None):
         super().__init__(parent)
-        self.title = title
-        self.color = color
-        self.data = []
-        self.bar_labels = []
-        self.setMinimumHeight(160)
+        self.title, self.color = title, color
+        self.data, self.bar_labels = [], []
+        self.setAccessibleName(title)
+        self.setMinimumSize(290, 220)
 
     def set_data(self, data, labels):
-        self.data = list(data)
-        self.bar_labels = list(labels)
+        self.data, self.bar_labels = list(data), list(labels)
+        self.setAccessibleDescription(
+            ", ".join(f"{name} {v:.2f}%" for name, v in zip(labels, data))
+        )
         self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        w, h = self.width(), self.height()
-        ml, mr, mt, mb = 40, 12, 28, 30
-        cw, ch = w - ml - mr, h - mt - mb
-
-        # Title
-        painter.setPen(QColor(Colors.TEXT_PRIMARY))
         painter.setFont(QFont(Fonts.FAMILY, 10, QFont.Weight.DemiBold))
-        painter.drawText(ml, 18, self.title)
-
-        if not self.data or cw <= 0 or ch <= 0:
-            painter.end()
-            return
-
-        max_val = max(self.data) if max(self.data) > 0 else 100
-        n = len(self.data)
-        bar_w = min(cw / n * 0.6, 40)
-        gap = cw / n
-
-        # Grid
-        painter.setPen(QPen(QColor(Colors.BORDER), 1))
-        for i in range(5):
-            y = mt + int(ch * i / 4)
-            painter.drawLine(ml, y, w - mr, y)
-
-        for i, val in enumerate(self.data):
-            x = ml + gap * i + (gap - bar_w) / 2
-            bar_h = ch * min(val / max_val, 1.0)
-            y = mt + ch - bar_h
-
-            # Bar with gradient
-            bar_grad = QLinearGradient(x, y, x, mt + ch)
-            bar_grad.setColorAt(0, QColor(self.color))
-            bc = QColor(self.color)
-            bc.setAlpha(100)
-            bar_grad.setColorAt(1, bc)
-            painter.setBrush(QBrush(bar_grad))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(QRectF(x, y, bar_w, bar_h), 4, 4)
-
-            # Label
-            if i < len(self.bar_labels):
-                painter.setPen(QColor(Colors.TEXT_MUTED))
-                painter.setFont(QFont(Fonts.FAMILY, 7))
-                painter.drawText(QRectF(x - 5, mt + ch + 4, bar_w + 10, 20),
-                                Qt.AlignmentFlag.AlignCenter, self.bar_labels[i])
-
+        painter.setPen(QColor(Colors.TEXT_PRIMARY))
+        painter.drawText(10, 18, self.title)
+        painter.setFont(QFont(Fonts.FAMILY, 9))
+        if not self.data:
+            painter.drawText(
+                self.rect(), Qt.AlignmentFlag.AlignCenter, "No active processes sampled"
+            )
+        left = int(self.width() * 0.4)
+        width = self.width() - left - 64
+        peak = max(1, math.ceil(max(self.data, default=0)))
+        painter.setPen(QColor(Colors.TEXT_MUTED))
+        painter.drawText(10, 36, f"Active processes · scale 0–{peak}% of machine")
+        for i, (name, value) in enumerate(zip(self.bar_labels, self.data)):
+            y = 47 + i * 21
+            painter.setPen(QColor(Colors.TEXT_PRIMARY))
+            painter.drawText(
+                9,
+                y + 10,
+                painter.fontMetrics().elidedText(
+                    name, Qt.TextElideMode.ElideMiddle, left - 14
+                ),
+            )
+            painter.drawText(left + width + 7, y + 10, f"{value:.1f}%")
+            painter.fillRect(left, y + 2, width, 8, QColor(Colors.BORDER))
+            painter.fillRect(
+                QRectF(left, y + 2, width * value / peak, 8), QColor(self.color)
+            )
         painter.end()
 
 
@@ -193,7 +233,7 @@ class WeeklyHeatmap(QWidget):
         super().__init__(parent)
         self.title = title
         self.data = {}  # {(day, hour): value}
-        self.setMinimumHeight(140)
+        self.setMinimumHeight(170)
 
     def set_data(self, data):
         self.data = data
@@ -203,7 +243,7 @@ class WeeklyHeatmap(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        ml, mt_offset = 50, 30
+        ml, mt_offset = 50, 48
         cell_w, cell_h = (self.width() - ml - 10) / 24, 14
         days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -212,19 +252,27 @@ class WeeklyHeatmap(QWidget):
         painter.setFont(QFont(Fonts.FAMILY, 10, QFont.Weight.DemiBold))
         painter.drawText(ml, 18, self.title)
 
+        if not self.data:
+            painter.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignCenter,
+                "No recorded battery readings this week",
+            )
+            painter.end()
+            return
         # Hour labels
         painter.setPen(QColor(Colors.TEXT_MUTED))
-        painter.setFont(QFont(Fonts.FAMILY, 6))
+        painter.setFont(QFont(Fonts.FAMILY, 8))
         for h in range(0, 24, 3):
             x = ml + cell_w * h
             painter.drawText(int(x), mt_offset - 4, f"{h:02d}")
 
-        max_val = max(self.data.values()) if self.data else 1
+        max_val = 100
 
         for d_idx, day in enumerate(days):
             y = mt_offset + d_idx * (cell_h + 2)
             painter.setPen(QColor(Colors.TEXT_MUTED))
-            painter.setFont(QFont(Fonts.FAMILY, 7))
+            painter.setFont(QFont(Fonts.FAMILY, 9))
             painter.drawText(4, int(y + cell_h - 2), day)
 
             for h in range(24):
@@ -233,7 +281,9 @@ class WeeklyHeatmap(QWidget):
                 intensity = val / max_val if max_val > 0 else 0
 
                 c = QColor(Colors.ACCENT)
-                c.setAlpha(int(20 + intensity * 180))
+                c.setAlpha(int(45 + intensity * 210) if (d_idx, h) in self.data else 0)
+                if (d_idx, h) not in self.data:
+                    c = QColor(Colors.BORDER)
                 painter.setBrush(QBrush(c))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.drawRoundedRect(QRectF(x, y, cell_w - 1, cell_h), 2, 2)
@@ -252,12 +302,11 @@ class AnalyticsChartsWidget(QWidget):
         self.time_labels = deque(maxlen=60)
         self.init_ui()
 
-
     def init_ui(self):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet(SCROLLBAR_STYLE)
 
         content = QWidget()
@@ -271,10 +320,34 @@ class AnalyticsChartsWidget(QWidget):
         header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
         layout.addWidget(header)
 
-        subtitle = QLabel("Real-time system metrics and usage patterns")
+        subtitle = QLabel(
+            "Live samples · every 3 seconds while open · hover or use ← → to inspect values"
+        )
         subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
-        subtitle.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; background: transparent;")
+        subtitle.setStyleSheet(
+            f"color: {Colors.TEXT_SECONDARY}; background: transparent;"
+        )
         layout.addWidget(subtitle)
+
+        from PyQt6.QtWidgets import QComboBox, QPushButton
+
+        controls = QHBoxLayout()
+        self.range_selector = QComboBox()
+        self.range_selector.setAccessibleName("Chart range")
+        for count in (60, 30, 10):
+            self.range_selector.addItem(f"Last {count} samples", count)
+        self.range_selector.currentIndexChanged.connect(self.redraw)
+        controls.addWidget(self.range_selector)
+        self.pause = QPushButton("Pause graphs")
+        self.pause.setCheckable(True)
+        self.pause.toggled.connect(self.toggle_pause)
+        controls.addWidget(self.pause)
+        controls.addStretch()
+        self.last_sample = QLabel("Waiting for data")
+        controls.addWidget(self.last_sample)
+        for control in (self.range_selector, self.pause):
+            control.setMinimumHeight(34)
+        layout.addLayout(controls)
 
         # Charts grid
         grid = QGridLayout()
@@ -318,10 +391,21 @@ class AnalyticsChartsWidget(QWidget):
         heat_card = ModernCard()
         heat_layout = QVBoxLayout(heat_card)
         heat_layout.setContentsMargins(12, 8, 12, 8)
-        self.heatmap = WeeklyHeatmap("Average battery level · last 7 days")
+        self.heatmap = WeeklyHeatmap("7-day battery · gray = no data · cyan = 0–100%")
         heat_layout.addWidget(self.heatmap)
         layout.addWidget(heat_card)
 
+        from PyQt6.QtWidgets import QTableWidget
+
+        self.samples = QTableWidget(0, 4)
+        self.samples.setStyleSheet(TABLE_STYLE)
+        self.samples.setAccessibleName("Recent measurements")
+        self.samples.setHorizontalHeaderLabels(
+            ["Local time", "CPU %", "RAM %", "Battery %"]
+        )
+        self.samples.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.samples.setMinimumHeight(160)
+        layout.addWidget(self.samples)
         self.heatmap.set_data({})
         layout.addStretch()
         content.setLayout(layout)
@@ -332,20 +416,41 @@ class AnalyticsChartsWidget(QWidget):
         outer.addWidget(scroll)
         self.setLayout(outer)
 
+    def redraw(self):
+        count = self.range_selector.currentData()
+        for chart, series in (
+            (self.cpu_chart, self.cpu_history),
+            (self.mem_chart, self.mem_history),
+            (self.bat_chart, self.bat_history),
+        ):
+            values = list(series)[-count:]
+            chart.set_data(
+                values, list(self.time_labels)[-len(values) :] if values else []
+            )
+
+    def toggle_pause(self, paused):
+        self.pause.setText("Resume graphs" if paused else "Pause graphs")
+        if paused:
+            self.stop_updates()
+        else:
+            self.start_updates()
+
     def start_updates(self):
-        self.update_timer = QTimer()
-        self.update_timer.timeout.connect(self._collect_data)
+        if self.pause.isChecked():
+            return
+        if not hasattr(self, "update_timer"):
+            self.update_timer = QTimer(self)
+            self.update_timer.timeout.connect(self._collect_data)
         self.update_timer.start(3000)
         self._collect_data()
 
     def stop_updates(self):
-        if hasattr(self, 'update_timer') and self.update_timer.isActive():
+        if hasattr(self, "update_timer") and self.update_timer.isActive():
             self.update_timer.stop()
 
     def _collect_data(self):
         try:
-            now = datetime.now().strftime("%H:%M")
-            self.time_labels.append(now)
+            self.time_labels.append(datetime.now().strftime("%H:%M:%S"))
 
             cpu = psutil.cpu_percent()
             mem = psutil.virtual_memory().percent
@@ -355,22 +460,45 @@ class AnalyticsChartsWidget(QWidget):
             percent = getattr(self, "battery_percent", None)
             if percent is not None:
                 self.bat_history.append(percent)
-            self.bat_chart.setVisible(percent is not None)
+            self.bat_chart.setVisible(True)
+            if percent is None:
+                self.bat_history.clear()
 
-            labels = list(self.time_labels)
-            self.cpu_chart.set_data(list(self.cpu_history), labels)
-            self.mem_chart.set_data(list(self.mem_history), labels)
-            self.bat_chart.set_data(list(self.bat_history), labels)
+            from PyQt6.QtWidgets import QTableWidgetItem
+
+            self.samples.insertRow(0)
+            for col, value in enumerate(
+                (datetime.now().strftime("%H:%M:%S"), cpu, mem, percent)
+            ):
+                self.samples.setItem(
+                    0,
+                    col,
+                    QTableWidgetItem(
+                        str(value) if value is not None else "Unavailable"
+                    ),
+                )
+            if self.samples.rowCount() > 60:
+                self.samples.removeRow(60)
+            self.last_sample.setText(f"Updated {self.time_labels[-1]} · local time")
+            self.redraw()
 
             if not getattr(self, "pending", False):
                 from utils.thread_pool import thread_pool
                 from ui.power_monitor_widget import PowerMonitorWidget
+
                 self.pending = True
-                thread_pool.run_async(PowerMonitorWidget.read_processes, on_result=self.show_processes,
-                                      on_complete=lambda: setattr(self, "pending", False))
+                thread_pool.run_async(
+                    PowerMonitorWidget.read_processes,
+                    on_result=self.show_processes,
+                    on_complete=lambda: setattr(self, "pending", False),
+                )
         except Exception as e:
             logger.error(f"Analytics data collection error: {e}")
 
     def show_processes(self, processes):
+        if self.pause.isChecked():
+            return
         top = processes[:8]
-        self.proc_chart.set_data([p["cpu_percent"] for p in top], [p["name"][:12] for p in top])
+        self.proc_chart.set_data(
+            [p["cpu_percent"] for p in top], [p["name"] for p in top]
+        )

@@ -252,9 +252,9 @@ class AchievementsWidget(QWidget):
 
         # Quick stats
         for label, value in [
-            ("Stage", f"🔥 {self.data['streak']}d"),
-            ("Badges", f"🏆 {len(self.data['earned'])}/{len(BADGES)}"),
-            ("Logins", f"📅 {self.data.get('total_logins', 0)}"),
+            ("Stage", f"{self.data['streak']}d"),
+            ("Badges", f"{len(self.data['earned'])}/{len(BADGES)}"),
+            ("Logins", f"{self.data.get('total_logins', 0)}"),
         ]:
             stat_col = QVBoxLayout()
             stat_col.setSpacing(2)

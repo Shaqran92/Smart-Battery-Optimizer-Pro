@@ -20,13 +20,19 @@ from ui.custom_widgets import ModernCard, StatCard, AnimatedButton, LoadingSpinn
 
 logger = logging.getLogger(__name__)
 
+class NumericItem(QTableWidgetItem):
+    def __lt__(self, other):
+        return self.data(Qt.ItemDataRole.UserRole) < other.data(Qt.ItemDataRole.UserRole)
+
+
 class SystemMonitorUI(QMainWindow):
     """Enhanced system monitor with modern UI"""
     
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Advanced System Monitor")
-        self.setGeometry(100, 100, 1400, 900)
+        area = self.screen().availableGeometry()
+        self.resize(min(area.width(), 1400), min(area.height() - 40, 900))
         
         self.process_manager = ProcessManager()
         self.process_manager.process_terminated.connect(self.on_process_terminated)
@@ -117,7 +123,7 @@ class SystemMonitorUI(QMainWindow):
         layout.setContentsMargins(25, 20, 25, 20)
         
         # Title
-        title = QLabel("🖥️ System Monitor")
+        title = QLabel("System Monitor")
         title.setFont(QFont("Segoe UI", 22, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8;")
         layout.addWidget(title)
@@ -125,13 +131,13 @@ class SystemMonitorUI(QMainWindow):
         layout.addStretch()
         
         # Refresh button
-        refresh_btn = AnimatedButton("🔄 Refresh")
+        refresh_btn = AnimatedButton("Refresh")
         refresh_btn.clicked.connect(self.force_refresh)
         refresh_btn.setFixedSize(120, 40)
         layout.addWidget(refresh_btn)
         
         # Export button
-        export_btn = AnimatedButton("📊 Export")
+        export_btn = AnimatedButton("Export")
         export_btn._color = QColor("#FF9800")
         export_btn._hover_color = QColor("#F57C00")
         export_btn.clicked.connect(self.export_processes)
@@ -149,7 +155,7 @@ class SystemMonitorUI(QMainWindow):
         layout.setSpacing(15)
         
         # Title
-        title = QLabel("📊 System Resources")
+        title = QLabel("System Resources")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #ffffff;")
         layout.addWidget(title)
@@ -195,7 +201,7 @@ class SystemMonitorUI(QMainWindow):
         layout.setContentsMargins(25, 25, 25, 25)
         
         # Title
-        title = QLabel("📈 Real-Time Performance")
+        title = QLabel("Real-Time Performance")
         title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         title.setStyleSheet("color: #ffffff;")
         layout.addWidget(title)
@@ -229,10 +235,10 @@ class SystemMonitorUI(QMainWindow):
         self.system_table = self.create_process_table()
         self.all_table = self.create_process_table()
         
-        self.tab_widget.addTab(self.user_table, "👤 User Processes")
-        self.tab_widget.addTab(self.background_table, "⚙️ Background")
-        self.tab_widget.addTab(self.system_table, "🖥️ System")
-        self.tab_widget.addTab(self.all_table, "📋 All Processes")
+        self.tab_widget.addTab(self.user_table, "User Processes")
+        self.tab_widget.addTab(self.background_table, "Background")
+        self.tab_widget.addTab(self.system_table, "System")
+        self.tab_widget.addTab(self.all_table, "All Processes")
         
         layout.addWidget(self.tab_widget, 1)  # Give it stretch factor
         
@@ -252,7 +258,7 @@ class SystemMonitorUI(QMainWindow):
         
         # Search
         self.search_box = QLineEdit()
-        self.search_box.setPlaceholderText("🔍 Search processes...")
+        self.search_box.setPlaceholderText("Search processes...")
         self.search_box.textChanged.connect(self.filter_processes)
         self.search_box.setMinimumHeight(35)
         layout.addWidget(self.search_box, 2)
@@ -339,7 +345,7 @@ class SystemMonitorUI(QMainWindow):
         layout.setSpacing(15)
         
         # Terminate button
-        terminate_btn = AnimatedButton("⛔ Terminate Process")
+        terminate_btn = AnimatedButton("Terminate Process")
         terminate_btn._color = QColor("#F44336")
         terminate_btn._hover_color = QColor("#D32F2F")
         terminate_btn.clicked.connect(self.terminate_selected_process)
@@ -406,7 +412,7 @@ class SystemMonitorUI(QMainWindow):
             # Network - Calculate current speed
             import time
             net_io = psutil.net_io_counters()
-            current_time = time.time()
+            current_time = time.monotonic()
             
             if self._last_net_io is not None and self._last_net_time is not None:
                 time_delta = current_time - self._last_net_time
@@ -415,7 +421,9 @@ class SystemMonitorUI(QMainWindow):
                                   (self._last_net_io.bytes_sent + self._last_net_io.bytes_recv)
                     speed_kbps = (bytes_delta / time_delta) / 1024  # KB/s
                     
-                    if speed_kbps >= 1024:
+                    if bytes_delta < 0:
+                        self.network_card.setValue("--", "Counter reset")
+                    elif speed_kbps >= 1024:
                         self.network_card.setValue(f"{speed_kbps/1024:.1f}", "MB/s")
                     else:
                         self.network_card.setValue(f"{speed_kbps:.0f}", "KB/s")
@@ -433,11 +441,24 @@ class SystemMonitorUI(QMainWindow):
             return
         from utils.thread_pool import thread_pool
         self.pending = True
-        thread_pool.run_async(self.process_manager.get_all_processes, force_refresh=True,
-                              on_result=self.show_processes, on_complete=lambda: setattr(self, "pending", False))
+        self.statusBar().showMessage("Sampling processes…")
+        def collect():
+            from cpu_sampling import shared_sample
+            total, readings = shared_sample(include_inactive=True)
+            shares = {(row["pid"], row["created"]): row["cpu_percent"] for row in readings}
+            return total, self.process_manager.get_all_processes(force_refresh=True, shares=shares)
+        thread_pool.run_async(collect,
+                              on_result=self.show_sample, on_complete=lambda: setattr(self, "pending", False))
+
+    def show_sample(self, result):
+        total, processes = result
+        self.cpu_card.setValue(f"{total:.1f}", "%")
+        self.show_processes(processes)
 
     def show_processes(self, processes):
         try:
+            from datetime import datetime
+            self.statusBar().showMessage(f"Process sample · {datetime.now():%H:%M:%S} · Windows")
             # Update each table
             self.populate_table(self.user_table, processes["user"])
             self.populate_table(self.background_table, processes["background"])
@@ -448,7 +469,8 @@ class SystemMonitorUI(QMainWindow):
             self.populate_table(self.all_table, all_processes)
             
             # Update count
-            self.process_count_label.setText(f"Processes: {len(all_processes)}")
+            count = sum(self.search_box.text().casefold() in p["name"].casefold() for p in all_processes)
+            self.process_count_label.setText(f"{count} processes · CPU % of machine" if count else "No matching processes")
             
         except Exception as e:
             logger.error(f"Failed to update process tables: {e}")
@@ -469,20 +491,21 @@ class SystemMonitorUI(QMainWindow):
             table.insertRow(row)
             
             # PID
-            pid_item = QTableWidgetItem(str(process["pid"]))
+            pid_item = NumericItem(str(process["pid"]))
             pid_item.setData(Qt.ItemDataRole.UserRole, process["pid"])
+            pid_item.setData(Qt.ItemDataRole.UserRole + 1, process.get("created"))
             table.setItem(row, 0, pid_item)
             
             # Name
             table.setItem(row, 1, QTableWidgetItem(process["name"]))
             
             # CPU %
-            cpu_item = QTableWidgetItem(f"{process['cpu_percent']:.2f}")
+            cpu_item = NumericItem(f"{process['cpu_percent']:.2f}")
             cpu_item.setData(Qt.ItemDataRole.UserRole, process['cpu_percent'])
             table.setItem(row, 2, cpu_item)
             
             # Memory
-            mem_item = QTableWidgetItem(f"{process['memory_mb']:.2f}")
+            mem_item = NumericItem(f"{process['memory_mb']:.2f}")
             mem_item.setData(Qt.ItemDataRole.UserRole, process['memory_mb'])
             table.setItem(row, 3, mem_item)
             
@@ -520,7 +543,7 @@ class SystemMonitorUI(QMainWindow):
         """Force refresh"""
         self.update_resources()
         self.update_process_tables()
-        self.statusBar().showMessage("Refreshed", 2000)
+        self.statusBar().showMessage("Refreshing processes…", 2000)
     
     def get_selected_pid(self):
         """Get selected process PID"""
@@ -546,18 +569,22 @@ class SystemMonitorUI(QMainWindow):
         table = self.tab_widget.currentWidget()
         row = table.currentRow()
         process_name = table.item(row, 1).text()
+        created = table.item(row, 0).data(Qt.ItemDataRole.UserRole + 1)
         
         reply = QMessageBox.question(
             self,
             "Confirm Termination",
-            f"Are you sure you want to terminate '{process_name}' (PID: {pid})?",
+            f"Are you sure you want to terminate '{process_name}' (PID: {pid})? Unsaved work cannot be recovered.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         
         if reply == QMessageBox.StandardButton.Yes:
-            if self.process_manager.terminate_process(pid):
-                self.statusBar().showMessage(f"Process {process_name} terminated", 3000)
+            from utils.thread_pool import thread_pool
+            def finished(ok):
+                if ok:
+                    self.statusBar().showMessage(f"Process {process_name} terminated", 3000)
                 QTimer.singleShot(1000, self.update_process_tables)
+            thread_pool.run_async(self.process_manager.terminate_process, pid, expected=(created, process_name), on_result=finished)
     
     def show_process_details(self):
         """Show process details"""

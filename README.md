@@ -13,22 +13,28 @@ Choose one executable for 64-bit Windows 10 or 11. Both include Python and Qt.
 
 | Download | When to use it |
 | --- | --- |
-| [Windows installer](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.0/SmartBatteryOptimizer_Setup_v4.1.0.exe) | Install the app with an uninstaller and optional shortcuts. |
-| [Standalone executable](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.0/SmartBatteryOptimizer.exe) | Run the app directly. Settings and history still use your Windows profile. |
-| [SHA256SUMS.txt](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.0/SHA256SUMS.txt) | Check either download before opening it. |
+| [Windows installer](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.1/SmartBatteryOptimizer_Setup_v4.1.1.exe) | Install the app with an uninstaller and optional shortcuts. |
+| [Standalone executable](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.1/SmartBatteryOptimizer.exe) | Run the app directly. Settings and history still use your Windows profile. |
+| [SHA256SUMS.txt](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.1/SHA256SUMS.txt) | Check either download before opening it. |
 
-**Already using v4.1.0?** The [updated release](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/tag/v4.1.0) includes the fixes through [8570bab](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/commit/8570baba1a7c0c038426baa3c6d440ac16695772). The version number is unchanged. Exit the app, then run the new installer or replace the standalone file. Download a fresh checksum file with the new build.
+**Upgrading from an earlier version?** Exit the app, including its notification area icon. Run the installer or replace the standalone executable. Use the checksum file from the same release as your download.
 
-### What changed in the refreshed build
+## What's new in [v4.1.1](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/tag/v4.1.1)
 
-The update corrects the type declaration for fractional energy scores without changing how summaries are calculated and improves error reporting for monitoring and prediction failures. The [Windows test matrix, packaging checks, and Docker build](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/actions/runs/51982755136) passed for the application source. The local upgrade test also verified that installing over the original v4.1.0 replaces the executable with the refreshed build.
+- **AI Insights** plots measured battery drain alongside forecasts based only on earlier intervals. The first error measurement appears after five qualifying intervals.
+- **Analytics** shows the latest 10, 30 or 60 samples. Pause the graphs and hover over a point, or focus a graph and use the arrow keys. Gray cells on the seven-day heatmap indicate missing readings.
+- **Monitoring** shows when the battery was sampled and flags stale readings. Press **F5** to refresh. Process CPU percentages use the whole machine as the baseline and exclude idle time.
+- **Optimize** starts with all actions off. Review each target before confirming. Restoring captured settings only covers readable values from the last reviewed change in this session. Deleted files and unsaved work cannot be restored.
+- **Profiles** lets you edit saved preferences. Check **Power Plans** for the active Windows plan. Charge reminders leave charging under hardware control.
+
+See the [desktop verification report](DESKTOP_AUDIT.md) for the tests performed and remaining hardware limitations.
 
 ### Verify your download
 
 Save the executable and `SHA256SUMS.txt` in the same folder. Open PowerShell there and run the following, changing the filename if you chose the standalone app.
 
 ```powershell
-$file = "SmartBatteryOptimizer_Setup_v4.1.0.exe"
+$file = "SmartBatteryOptimizer_Setup_v4.1.1.exe"
 $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
 if ((Get-Content .\SHA256SUMS.txt) -notcontains "$hash  $file") {
     throw "Checksum mismatch. Check the filename and release before continuing."
@@ -36,12 +42,10 @@ if ((Get-Content .\SHA256SUMS.txt) -notcontains "$hash  $file") {
 "Verified $file"
 ```
 
-To distinguish the two v4.1.0 builds, compare the full SHA-256 digest with the values below.
-
-| Refreshed Windows file | SHA-256 |
+| Windows v4.1.1 file | SHA-256 |
 | --- | --- |
-| Installer | `72698C2A25B3977E805487A3918F05CE369B677AA95451EB58A2644BAF6EE683` |
-| Standalone | `48B40EE375D2911A79936745DC018BDFDE3556BA15776DC24C5714E0871F7430` |
+| Installer | `723E423CE5FCDD2CF97B30FC20FA155E8B9F9C15F4A72EF47BE9FFA9CF322CB2` |
+| Standalone | `A4E71D9CBF56B744A18EEA45884D4B37B8213D4399837832E8551582527180F3` |
 
 The executables are unsigned. Matching checksums confirm file integrity. They do not authenticate a publisher.
 
@@ -69,7 +73,7 @@ An estimated drain of 12 percentage points per hour means a battery starting at 
 
 The app keeps settings and history under `%USERPROFILE%\.battery_optimizer`. Close the app before backing up this folder. It includes `config.json`, `backups\previous.json` when available, and `battery_data.db`.
 
-For a support request, choose **Reports → Save diagnostics**. The JSON file includes OS, Python and app versions plus the history sample count. Review it before sharing. Missing temperature, brightness or health readings may reflect hardware or driver limitations.
+For a support request, choose **Reports → Save diagnostics**. The JSON file includes OS, Python and app versions plus the history sample count. Version 4.1.1 also includes aggregate sample timing statistics. Review it before sharing. Missing temperature, brightness or health readings may reflect hardware or driver limitations.
 
 ## Run from source
 

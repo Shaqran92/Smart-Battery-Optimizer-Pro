@@ -46,7 +46,7 @@ class PowerGraphWidget(QWidget):
             painter.end()
             return
         
-        max_val = max(max(self._values), 1)
+        max_val = 100
         min_val = 0
         val_range = max_val - min_val
         
@@ -118,7 +118,7 @@ class ProcessRow(QFrame):
         icon = QLabel(cat_icons.get(category, "📄"))
         icon.setFixedWidth(24)
         icon.setStyleSheet("background: transparent; border: none;")
-        layout.addWidget(icon)
+        icon.hide()
         
         # Process name
         name_label = QLabel(name[:30])
@@ -137,8 +137,8 @@ class ProcessRow(QFrame):
         
         # CPU bar
         bar = QProgressBar()
-        bar.setRange(0, 100)
-        bar.setValue(min(100, int(cpu)))
+        bar.setRange(0, 1000)
+        bar.setValue(round(cpu * 10))
         bar.setFixedWidth(100)
         bar.setFixedHeight(12)
         bar.setTextVisible(False)
@@ -207,7 +207,7 @@ class PowerMonitorWidget(QWidget):
         layout.setContentsMargins(20, 20, 20, 20)
         
         # Header
-        header = QLabel("⚡ Power Monitor")
+        header = QLabel("Power Monitor")
         header.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
         header.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(header)
@@ -216,16 +216,16 @@ class PowerMonitorWidget(QWidget):
         stats_row = QHBoxLayout()
         stats_row.setSpacing(16)
         
-        self.cpu_stat = self._create_stat_card("CPU Load", "0%", "#00b4d8")
+        self.cpu_stat = self._create_stat_card("CPU Load", "--", "#00b4d8")
         stats_row.addWidget(self.cpu_stat[0])
         
-        self.drain_stat = self._create_stat_card("Drain Rate", "0%/hr", "#FF9800")
+        self.drain_stat = self._create_stat_card("Est. drain", "--", "#FF9800")
         stats_row.addWidget(self.drain_stat[0])
         
         self.est_time = self._create_stat_card("Est. Remaining", "--", "#4CAF50")
         stats_row.addWidget(self.est_time[0])
         
-        self.process_count = self._create_stat_card("Processes", "0", "#9C27B0")
+        self.process_count = self._create_stat_card("Active processes", "--", "#9C27B0")
         stats_row.addWidget(self.process_count[0])
         
         layout.addLayout(stats_row)
@@ -241,7 +241,7 @@ class PowerMonitorWidget(QWidget):
         graph_layout = QVBoxLayout(graph_card)
         graph_layout.setContentsMargins(16, 12, 16, 12)
         
-        graph_title = QLabel("📊 CPU Usage History")
+        graph_title = QLabel("CPU usage · 0–100% · last 60 samples")
         graph_title.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         graph_title.setStyleSheet("color: #00b4d8; background: transparent; border: none;")
         graph_layout.addWidget(graph_title)
@@ -249,16 +249,19 @@ class PowerMonitorWidget(QWidget):
         self.power_graph = PowerGraphWidget()
         graph_layout.addWidget(self.power_graph)
         layout.addWidget(graph_card)
+        self.sample_label = QLabel("Waiting for a Windows CPU sample")
+        self.sample_label.setWordWrap(True)
+        layout.addWidget(self.sample_label)
         
         # Process list title
         proc_header = QHBoxLayout()
-        proc_title = QLabel("🔍 Process CPU usage")
+        proc_title = QLabel("Process CPU usage")
         proc_title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         proc_title.setStyleSheet("color: #00b4d8; background: transparent;")
         proc_header.addWidget(proc_title)
         proc_header.addStretch()
         
-        self.refresh_btn = QPushButton("🔄 Refresh")
+        self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.setFont(QFont("Segoe UI", 10))
         self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.refresh_btn.clicked.connect(self.refresh_processes)
@@ -285,8 +288,7 @@ class PowerMonitorWidget(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.addWidget(scroll)
         
-        # Initial load
-        self.refresh_processes()
+        # The page controller requests the first sample on activation.
     
     def _create_stat_card(self, title, value, color):
         card = QFrame()
@@ -322,24 +324,26 @@ class PowerMonitorWidget(QWidget):
     def refresh_processes(self):
         if getattr(self, "_pending", False):
             return
+        from cpu_sampling import shared_sample as sample
         from utils.thread_pool import thread_pool
         self._pending = True
-        thread_pool.run_async(self.read_processes, on_result=self.show_processes,
-                              on_complete=lambda: setattr(self, "_pending", False))
+        self.refresh_btn.setText("Sampling…")
+        self.refresh_btn.setEnabled(False)
+        thread_pool.run_async(sample, on_result=lambda result: self.show_processes(result[1], result[0]),
+                              on_error=lambda error: self.sample_label.setText(f"Stale · {error} · Retry with Refresh"),
+                              on_complete=self.finish_refresh)
+
+    def finish_refresh(self):
+        self._pending = False
+        self.refresh_btn.setText("Refresh")
+        self.refresh_btn.setEnabled(True)
 
     @staticmethod
     def read_processes():
-        processes = []
-        for proc in psutil.process_iter(["name", "cpu_percent"]):
-            try:
-                info = proc.info
-                if info["cpu_percent"] and info["cpu_percent"] > 0.1:
-                    processes.append({"name": info["name"] or "Unknown", "cpu_percent": info["cpu_percent"]})
-            except psutil.Error:
-                continue
-        return sorted(processes, key=lambda p: p["cpu_percent"], reverse=True)
+        from cpu_sampling import shared_sample as sample
+        return sample()[1]
 
-    def show_processes(self, processes):
+    def show_processes(self, processes, total=None):
         if not self.isVisible():
             return
         try:
@@ -355,7 +359,11 @@ class PowerMonitorWidget(QWidget):
                 self.process_container.addWidget(row)
             
             # Update stats
-            cpu = psutil.cpu_percent()
+            from datetime import datetime
+            cpu = total if total is not None else psutil.cpu_percent()
+            self.sample_label.setText(f"Windows · {datetime.now():%H:%M:%S} · CPU % of all logical processors · top 15 active processes, idle excluded")
+            if not processes:
+                self.process_container.addWidget(QLabel("No active processes measured in this interval."))
             self.cpu_stat[1].setText(f"{cpu:.1f}%")
             self.process_count[1].setText(str(len(processes)))
             
@@ -366,8 +374,10 @@ class PowerMonitorWidget(QWidget):
             from types import SimpleNamespace
             info = getattr(self, "battery_info", None)
             battery = SimpleNamespace(**info) if info else None
+            self.drain_stat[1].setText("Unavailable")
+            self.est_time[1].setText("Unavailable")
             if battery:
-                if battery.secsleft > 0:
+                if not battery.power_plugged and battery.secsleft and battery.secsleft > 0:
                     h, m = divmod(battery.secsleft, 3600)
                     mins = (m % 3600) // 60
                     self.est_time[1].setText(f"{int(h)}h {int(mins)}m")
@@ -377,9 +387,9 @@ class PowerMonitorWidget(QWidget):
                     self.est_time[1].setText("Calculating...")
                 
                 # Estimate drain rate
-                if not battery.power_plugged and battery.secsleft > 0:
+                if not battery.power_plugged and battery.secsleft and battery.secsleft > 0:
                     drain = battery.percent / (battery.secsleft / 3600) if battery.secsleft > 0 else 0
-                    self.drain_stat[1].setText(f"{drain:.1f}%/hr")
+                    self.drain_stat[1].setText(f"~{drain:.1f}%/hr")
                 elif battery.power_plugged:
                     self.drain_stat[1].setText("Plugged in")
                 else:
@@ -393,7 +403,8 @@ class PowerMonitorWidget(QWidget):
         if not self._update_timer:
             self._update_timer = QTimer(self)
             self._update_timer.timeout.connect(self.refresh_processes)
-        self._update_timer.start(5000)
+        from config import config
+        self._update_timer.start(max(2, config.get("ui", "refresh_interval")) * 1000)
     
     def stop_updates(self):
         """Stop periodic updates"""

@@ -35,7 +35,7 @@ class ScheduledTaskCard(ModernCard):
         # Task icon
         icon_label = QLabel(self.get_task_icon())
         icon_label.setFont(QFont("Segoe UI Emoji", 24))
-        layout.addWidget(icon_label)
+        icon_label.hide()
         
         # Task info
         info_layout = QVBoxLayout()
@@ -52,13 +52,17 @@ class ScheduledTaskCard(ModernCard):
         desc_label.setFont(QFont("Segoe UI", 9))
         desc_label.setStyleSheet("color: #94a3b8; background: transparent;")
         info_layout.addWidget(desc_label)
+        from scheduler import next_run
+        next_time = next_run(self.task_data)
+        label = next_time.strftime("%a %d %b %H:%M") if next_time else "Disabled"
+        info_layout.addWidget(QLabel(f"Next if enabled: {label} · Last triggered: {self.task_data.get('last_trigger', 'Never')}"))
         
         # Weekdays
         weekdays = self.task_data.get("weekdays")
         if weekdays:
             days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
             active_days = [days[i] for i in weekdays if i < 7]
-            days_label = QLabel(f"📅 {', '.join(active_days)}")
+            days_label = QLabel(f"{', '.join(active_days)}")
             days_label.setFont(QFont("Segoe UI", 9))
             days_label.setStyleSheet("color: #94a3b8; background: transparent;")
             info_layout.addWidget(days_label)
@@ -68,7 +72,7 @@ class ScheduledTaskCard(ModernCard):
         # Enable/disable toggle
         from ui.custom_widgets import ToggleSwitch
         self.toggle = ToggleSwitch()
-        self.toggle.setAccessibleName("Toggle")
+        self.toggle.setAccessibleName("Enable " + self.task_data["name"])
         self.toggle.setChecked(self.task_data.get("enabled", True))
         self.toggle.toggled.connect(
             lambda checked: self.toggle_requested.emit(self.task_data["id"], checked)
@@ -76,10 +80,10 @@ class ScheduledTaskCard(ModernCard):
         layout.addWidget(self.toggle)
         
         # Delete button
-        delete_btn = AnimatedButton("🗑️")
+        delete_btn = AnimatedButton("Delete")
         delete_btn._color = QColor("#F44336")
         delete_btn._hover_color = QColor("#D32F2F")
-        delete_btn.setFixedSize(40, 40)
+        delete_btn.setMinimumSize(92, 40)
         delete_btn.clicked.connect(
             lambda: self.delete_requested.emit(self.task_data["id"])
         )
@@ -203,7 +207,7 @@ class CreateTaskDialog(QDialog):
         days_layout = QVBoxLayout()
         days_layout.setContentsMargins(15, 15, 15, 15)
         
-        days_title = QLabel("📅 Run on Days")
+        days_title = QLabel("Run on Days")
         days_title.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
         days_title.setStyleSheet("color: #00b4d8; background: transparent;")
         days_layout.addWidget(days_title)
@@ -230,6 +234,16 @@ class CreateTaskDialog(QDialog):
         
         self.setLayout(layout)
     
+    def accept(self):
+        if not self.name_input.text().strip():
+            self.name_input.setFocus()
+            self.name_input.setPlaceholderText("Enter a task name")
+            return
+        if not any(box.isChecked() for box in self.day_checks):
+            QMessageBox.warning(self, "Schedule", "Choose at least one day.")
+            return
+        super().accept()
+
     def get_task_data(self):
         """Get task data from input"""
         type_map = {
@@ -299,7 +313,7 @@ class SchedulerWidget(QWidget):
         # Title row
         title_layout = QHBoxLayout()
         
-        title = QLabel("🕐 Task Scheduler")
+        title = QLabel("Task Scheduler")
         title.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         title_layout.addWidget(title)
@@ -321,7 +335,7 @@ class SchedulerWidget(QWidget):
         title_layout.addLayout(toggle_layout)
         
         # Add task button
-        add_btn = AnimatedButton("➕ Add Task")
+        add_btn = AnimatedButton("Add Task")
         add_btn._color = QColor("#00b4d8")
         add_btn._hover_color = QColor("#00a0cc")
         add_btn.clicked.connect(self.create_task)
@@ -330,7 +344,9 @@ class SchedulerWidget(QWidget):
         layout.addLayout(title_layout)
         
         # Description
-        desc = QLabel("Schedule automatic optimization tasks to run at specific times")
+        from datetime import datetime
+        desc = QLabel(f"Local time · {datetime.now().astimezone().tzname()} · Keep the app running. Missed minutes are skipped. Triggers appear in Timeline.")
+        desc.setWordWrap(True)
         desc.setFont(QFont("Segoe UI", 11))
         desc.setStyleSheet("color: #94a3b8; background: transparent;")
         layout.addWidget(desc)
@@ -349,7 +365,7 @@ class SchedulerWidget(QWidget):
         
         if not tasks:
             # Show empty state
-            empty_label = QLabel("📭 No scheduled tasks\n\nClick 'Add Task' to create your first scheduled task")
+            empty_label = QLabel("No scheduled tasks\n\nClick 'Add Task' to create your first scheduled task")
             empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty_label.setFont(QFont("Segoe UI", 12))
             empty_label.setStyleSheet("color: #94a3b8; padding: 40px; background: transparent;")

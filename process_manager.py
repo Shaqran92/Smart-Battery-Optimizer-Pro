@@ -1,4 +1,5 @@
 import psutil
+from cpu_sampling import idle, cpu_share
 import logging
 from PyQt6.QtCore import QObject, pyqtSignal
 from datetime import datetime
@@ -10,7 +11,8 @@ def can_terminate(pid, name):
     from config import config, Config
     import os
     denied = Config.DEFAULT_CONFIG["processes"]["protected"] + config.get("processes", "protected", default=[]) + config.get("processes", "excluded", default=[])
-    return bool(name) and pid > 4 and pid != os.getpid() and name.casefold() not in {item.casefold() for item in denied}
+    denied = denied + ["system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe", "dwm.exe", "fontdrvhost.exe", "memory compression", "secure system"]
+    return not idle(pid, name) and bool(name) and pid > 4 and pid != os.getpid() and name.casefold() not in {item.casefold() for item in denied}
 
 
 class ProcessManager(QObject):
@@ -31,7 +33,7 @@ class ProcessManager(QObject):
         self._cache_lock = threading.RLock()
         self._last_cache_time = 0
     
-    def get_all_processes(self, force_refresh=False):
+    def get_all_processes(self, force_refresh=False, shares=None):
         """Get all processes with aggressive caching"""
         import time
         current_time = time.time()
@@ -50,10 +52,12 @@ class ProcessManager(QObject):
             
             # Batch process iteration for better performance
             try:
-                for process in psutil.process_iter(['pid', 'name', 'username', 'cpu_percent', 
+                for process in psutil.process_iter(['pid', 'name', 'username', 'cpu_percent',
                                                    'memory_info', 'status', 'create_time']):
                     try:
                         info = process.info
+                        if idle(process.pid, info["name"]) or info["create_time"] is None:
+                            continue
                         username = info.get('username', '')
                         
                         # Skip if memory info is not available
@@ -63,9 +67,10 @@ class ProcessManager(QObject):
                         
                         process_data = {
                             "pid": info['pid'],
+                            "created": info["create_time"],
                             "name": info['name'],
                             "username": username,
-                            "cpu_percent": info.get('cpu_percent', 0) or 0,
+                            "cpu_percent": (shares.get((info["pid"], info["create_time"]), 0) if shares is not None else cpu_share(info.get("cpu_percent")) or 0),
                             "memory_mb": memory_info.rss / (1024 * 1024),
                             "status": info.get('status', 'unknown'),
                             "create_time": datetime.fromtimestamp(info['create_time']).strftime('%Y-%m-%d %H:%M:%S')
@@ -110,12 +115,15 @@ class ProcessManager(QObject):
         
         return filtered
     
-    def terminate_process(self, pid, force=False):
+    def terminate_process(self, pid, force=False, expected=None):
         """Terminate a process by PID"""
         try:
             process = psutil.Process(pid)
             name = process.name()
             
+            if expected is not None and (process.create_time(), name) != expected:
+                self.error_occurred.emit("The selected process changed. Refresh before trying again.")
+                return False
             if not can_terminate(pid, name):
                 self.error_occurred.emit("This process is protected or excluded.")
                 return False
@@ -125,10 +133,6 @@ class ProcessManager(QObject):
                 process.terminate()
                 process.wait(timeout=3)
                 
-                # Force kill if still running
-                if psutil.pid_exists(pid):
-                    process.kill()
-            
             logger.info(f"Terminated process: {name} (PID: {pid})")
             self.process_terminated.emit(pid, name)
             return True
@@ -157,7 +161,7 @@ class ProcessManager(QObject):
                     "cmdline": " ".join(process.cmdline()),
                     "username": process.username(),
                     "status": process.status(),
-                    "cpu_percent": process.cpu_percent(interval=0.1),
+                    "cpu_percent": cpu_share(process.cpu_percent(interval=0.1)) or 0,
                     "memory_mb": process.memory_info().rss / (1024 * 1024),
                     "memory_percent": process.memory_percent(),
                     "threads": process.num_threads(),

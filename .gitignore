@@ -5,3 +5,9 @@ __pycache__/
 .mypy_cache/
 .coverage
 /release/
+/build/
+/dist/
+/installer_output/
+*.py[cod]
+coverage.xml
+/htmlcov/

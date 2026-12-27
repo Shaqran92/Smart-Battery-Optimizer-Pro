@@ -22,7 +22,8 @@ class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Settings")
-        self.setMinimumSize(800, 700)
+        self.setMinimumSize(620, 470)
+        self.resize(820, min(740, self.screen().availableGeometry().height() - 50))
         self.setModal(True)
         
         # Apply Intel Dark Theme styling
@@ -153,7 +154,7 @@ class SettingsDialog(QDialog):
         layout.setSpacing(20)
         
         # Title
-        title = QLabel("⚙️ Settings")
+        title = QLabel("Settings")
         title.setFont(QFont("Segoe UI", 20, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(title)
@@ -163,19 +164,19 @@ class SettingsDialog(QDialog):
         self.tabs.setDocumentMode(True)
         
         # Add tabs
-        self.tabs.addTab(self.create_general_tab(), "🏠 General")
-        self.tabs.addTab(self.create_battery_tab(), "🔋 Battery")
-        self.tabs.addTab(self.create_optimization_tab(), "⚡ Optimization")
-        self.tabs.addTab(self.create_processes_tab(), "⚙️ Processes")
-        self.tabs.addTab(self.create_notifications_tab(), "🔔 Notifications")
-        self.tabs.addTab(self.create_advanced_tab(), "🔧 Advanced")
+        self.tabs.addTab(self.create_general_tab(), "General")
+        self.tabs.addTab(self.create_battery_tab(), "Battery")
+        self.tabs.addTab(self.create_optimization_tab(), "Optimization")
+        self.tabs.addTab(self.create_processes_tab(), "Processes")
+        self.tabs.addTab(self.create_notifications_tab(), "Notifications")
+        self.tabs.addTab(self.create_advanced_tab(), "Advanced")
         
         layout.addWidget(self.tabs)
         
         # Buttons
         button_layout = QHBoxLayout()
         
-        self.reset_button = AnimatedButton("🔄 Reset to Defaults")
+        self.reset_button = AnimatedButton("Reset to Defaults")
         self.reset_button._color = QColor("#FF9800")
         self.reset_button._hover_color = QColor("#F57C00")
         self.reset_button.clicked.connect(self.reset_to_defaults)
@@ -183,11 +184,11 @@ class SettingsDialog(QDialog):
         
         button_layout.addStretch()
         
-        self.save_button = AnimatedButton("💾 Save")
+        self.save_button = AnimatedButton("Save")
         self.save_button.clicked.connect(self.save_settings)
         button_layout.addWidget(self.save_button)
         
-        self.cancel_button = AnimatedButton("❌ Cancel")
+        self.cancel_button = AnimatedButton("Cancel")
         self.cancel_button._color = QColor("#757575")
         self.cancel_button._hover_color = QColor("#616161")
         self.cancel_button.clicked.connect(self.reject)
@@ -209,7 +210,7 @@ class SettingsDialog(QDialog):
         ui_layout.setContentsMargins(20, 20, 20, 20)
         ui_layout.setSpacing(15)
         
-        title = QLabel("🖥️ User Interface")
+        title = QLabel("User Interface")
         title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         ui_layout.addRow(title)
@@ -229,7 +230,7 @@ class SettingsDialog(QDialog):
         self.refresh_interval_spin = QSpinBox()
         self.refresh_interval_spin.setRange(1, 60)
         self.refresh_interval_spin.setSuffix(" seconds")
-        ui_layout.addRow("Refresh Interval:", self.refresh_interval_spin)
+        ui_layout.addRow("Dashboard refresh interval:", self.refresh_interval_spin)
         
         ui_group.setLayout(ui_layout)
         layout.addWidget(ui_group)
@@ -240,7 +241,7 @@ class SettingsDialog(QDialog):
         log_layout.setContentsMargins(20, 20, 20, 20)
         log_layout.setSpacing(15)
         
-        log_title = QLabel("📝 Logging")
+        log_title = QLabel("Logging")
         log_title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         log_title.setStyleSheet("color: #00b4d8; background: transparent;")
         log_layout.addRow(log_title)
@@ -278,7 +279,7 @@ class SettingsDialog(QDialog):
         threshold_layout.setContentsMargins(20, 20, 20, 20)
         threshold_layout.setSpacing(15)
         
-        title = QLabel("🔋 Battery Thresholds")
+        title = QLabel("Battery Thresholds")
         title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         threshold_layout.addRow(title)
@@ -296,7 +297,7 @@ class SettingsDialog(QDialog):
         self.check_interval_spin = QSpinBox()
         self.check_interval_spin.setRange(10, 300)
         self.check_interval_spin.setSuffix(" seconds")
-        threshold_layout.addRow("Check Interval:", self.check_interval_spin)
+        threshold_layout.addRow("Battery sample interval:", self.check_interval_spin)
         
         threshold_group.setLayout(threshold_layout)
         layout.addWidget(threshold_group)
@@ -307,7 +308,7 @@ class SettingsDialog(QDialog):
         smart_layout.setContentsMargins(20, 20, 20, 20)
         smart_layout.setSpacing(15)
         
-        smart_title = QLabel("🤖 Smart Features")
+        smart_title = QLabel("Smart Features")
         smart_title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         smart_title.setStyleSheet("color: #00b4d8; background: transparent;")
         smart_layout.addRow(smart_title)
@@ -323,31 +324,31 @@ class SettingsDialog(QDialog):
         smart_group.setLayout(smart_layout)
         layout.addWidget(smart_group)
         
-        # Charge Limit Feature
+        # Charge Reminder Feature
         charge_limit_group = ModernCard()
         charge_limit_layout = QFormLayout()
         charge_limit_layout.setContentsMargins(20, 20, 20, 20)
         charge_limit_layout.setSpacing(15)
         
-        charge_title = QLabel("🔌 Charge Limit")
+        charge_title = QLabel("Charge Reminder")
         charge_title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         charge_title.setStyleSheet("color: #00b4d8; background: transparent;")
         charge_limit_layout.addRow(charge_title)
         
-        charge_desc = QLabel("Notify when battery reaches limit to extend battery lifespan")
+        charge_desc = QLabel("Shows a notification at the chosen level. Charging continues under hardware control.")
         charge_desc.setStyleSheet("color: #94a3b8; background: transparent;")
         charge_desc.setWordWrap(True)
         charge_limit_layout.addRow(charge_desc)
         
         self.charge_limit_toggle = ToggleSwitch()
-        self.charge_limit_toggle.setAccessibleName("Charge limit")
-        charge_limit_layout.addRow("Enable Charge Limit:", self.charge_limit_toggle)
+        self.charge_limit_toggle.setAccessibleName("Charge reminder")
+        charge_limit_layout.addRow("Enable Charge Reminder:", self.charge_limit_toggle)
         
         self.charge_limit_spin = QSpinBox()
         self.charge_limit_spin.setRange(60, 100)
         self.charge_limit_spin.setSuffix("%")
         self.charge_limit_spin.setToolTip("Battery will notify you when this level is reached")
-        charge_limit_layout.addRow("Charge Limit Threshold:", self.charge_limit_spin)
+        charge_limit_layout.addRow("Charge Reminder Threshold:", self.charge_limit_spin)
         
         charge_limit_group.setLayout(charge_limit_layout)
         layout.addWidget(charge_limit_group)
@@ -368,7 +369,7 @@ class SettingsDialog(QDialog):
         opt_layout.setContentsMargins(20, 20, 20, 20)
         opt_layout.setSpacing(15)
         
-        title = QLabel("⚡ Optimization Settings")
+        title = QLabel("Optimization Settings")
         title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         opt_layout.addRow(title)
@@ -408,7 +409,7 @@ class SettingsDialog(QDialog):
         excluded_layout.setContentsMargins(20, 20, 20, 20)
         excluded_layout.setSpacing(15)
         
-        title = QLabel("🛡️ Excluded Processes")
+        title = QLabel("Excluded Processes")
         title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         excluded_layout.addWidget(title)
@@ -422,9 +423,9 @@ class SettingsDialog(QDialog):
         excluded_layout.addWidget(self.excluded_list)
         
         btn_layout = QHBoxLayout()
-        add_btn = AnimatedButton("➕ Add")
+        add_btn = AnimatedButton("Add")
         add_btn.clicked.connect(lambda: self.add_process_to_list(self.excluded_list))
-        remove_btn = AnimatedButton("➖ Remove")
+        remove_btn = AnimatedButton("Remove")
         remove_btn._color = QColor("#F44336")
         remove_btn._hover_color = QColor("#D32F2F")
         remove_btn.clicked.connect(lambda: self.remove_process_from_list(self.excluded_list))
@@ -441,7 +442,7 @@ class SettingsDialog(QDialog):
         auto_layout = QFormLayout()
         auto_layout.setContentsMargins(20, 20, 20, 20)
         
-        auto_title = QLabel("⚙️ Automatic Actions")
+        auto_title = QLabel("Automatic Actions")
         auto_title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         auto_title.setStyleSheet("color: #00b4d8; background: transparent;")
         auto_layout.addRow(auto_title)
@@ -469,7 +470,7 @@ class SettingsDialog(QDialog):
         notif_layout.setContentsMargins(20, 20, 20, 20)
         notif_layout.setSpacing(15)
         
-        title = QLabel("🔔 Notification Settings")
+        title = QLabel("Notification Settings")
         title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         notif_layout.addRow(title)
@@ -534,20 +535,20 @@ class SettingsDialog(QDialog):
         advanced_layout.setContentsMargins(20, 20, 20, 20)
         advanced_layout.setSpacing(15)
         
-        title = QLabel("🔧 Advanced Settings")
+        title = QLabel("Advanced Settings")
         title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8; background: transparent;")
         advanced_layout.addWidget(title)
         
-        warning = QLabel("⚠️ Caution: Changing these settings may affect system stability")
+        warning = QLabel("Caution: Changing these settings may affect system stability")
         warning.setStyleSheet("color: #FF9800; font-weight: bold; background: transparent;")
         advanced_layout.addWidget(warning)
         
         # Export/Import config
         config_layout = QHBoxLayout()
-        export_btn = AnimatedButton("📤 Export Config")
+        export_btn = AnimatedButton("Export Config")
         export_btn.clicked.connect(self.export_config)
-        import_btn = AnimatedButton("📥 Import Config")
+        import_btn = AnimatedButton("Import Config")
         import_btn.clicked.connect(self.import_config)
         config_layout.addWidget(export_btn)
         config_layout.addWidget(import_btn)
@@ -559,11 +560,11 @@ class SettingsDialog(QDialog):
         
         # Clear data
         clear_layout = QHBoxLayout()
-        clear_logs_btn = AnimatedButton("🗑️ Clear Logs")
+        clear_logs_btn = AnimatedButton("Clear Logs")
         clear_logs_btn._color = QColor("#F44336")
         clear_logs_btn._hover_color = QColor("#D32F2F")
         clear_logs_btn.clicked.connect(self.clear_logs)
-        clear_history_btn = AnimatedButton("🗑️ Clear History")
+        clear_history_btn = AnimatedButton("Clear History")
         clear_history_btn._color = QColor("#F44336")
         clear_history_btn._hover_color = QColor("#D32F2F")
         clear_history_btn.clicked.connect(self.clear_history)

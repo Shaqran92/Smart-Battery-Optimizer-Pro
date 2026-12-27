@@ -31,7 +31,7 @@ class StartupManagerWidget(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet(SCROLLBAR_STYLE)
 
         content = QWidget()
@@ -87,7 +87,7 @@ class StartupManagerWidget(QWidget):
 
         summary_layout.addStretch()
 
-        refresh_btn = AnimatedButton("🔄 Refresh")
+        refresh_btn = AnimatedButton("Refresh")
         refresh_btn.setFixedHeight(34)
         refresh_btn.clicked.connect(self.refresh_list)
         summary_layout.addWidget(refresh_btn)
@@ -122,13 +122,13 @@ class StartupManagerWidget(QWidget):
         tips_layout.setContentsMargins(18, 14, 18, 14)
         tips_layout.setSpacing(6)
 
-        tips_title = QLabel("💡 Recommendations")
+        tips_title = QLabel("Recommendations")
         tips_title.setFont(QFont(Fonts.FAMILY, 12, QFont.Weight.DemiBold))
         tips_title.setStyleSheet(f"color: {Colors.ACCENT}; background: transparent;")
         tips_layout.addWidget(tips_title)
 
         for tip in [
-            "Disable non-essential startup apps to improve boot time by 30-60%",
+            "Review optional startup apps. Boot time depends on the system and workload.",
             "Messaging apps and cloud sync tools have high background impact",
             "Keep only essential security and driver apps enabled at startup",
         ]:
@@ -168,9 +168,14 @@ class StartupManagerWidget(QWidget):
     def show_items(self, data):
         self.query_failed = False
         self.startup_items = []
+        seen = set()
         for item in data:
             name = item.get("Name") or "Unknown"
             location = item.get("Location") or ""
+            identity = (name.casefold(), location.casefold())
+            if identity in seen:
+                continue
+            seen.add(identity)
             self.startup_items.append({"name": name, "publisher": location,
                                        "impact": self._estimate_impact(name, location), "enabled": True})
         self._update_ui()
@@ -206,7 +211,7 @@ class StartupManagerWidget(QWidget):
             impact_item.setForeground(QColor(impact_colors.get(item["impact"], Colors.TEXT_SECONDARY)))
             self.table.setItem(i, 2, impact_item)
 
-            status_item = QTableWidgetItem("✅ Enabled" if item["enabled"] else "⏸️ Disabled")
+            status_item = QTableWidgetItem("Enabled" if item["enabled"] else "⏸️ Disabled")
             self.table.setItem(i, 3, status_item)
 
             if item["impact"] == "High":

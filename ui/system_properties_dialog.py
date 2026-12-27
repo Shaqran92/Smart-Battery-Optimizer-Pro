@@ -60,6 +60,7 @@ class SystemPropertiesDialog(QDialog):
         """)
         self.cpu_name = "Detecting…"
         self.gpu_info = []
+        self.process_rows = []
         self.pending = False
         self.init_ui()
         
@@ -77,12 +78,12 @@ class SystemPropertiesDialog(QDialog):
         
         # Title with refresh indicator
         title_layout = QHBoxLayout()
-        title = QLabel("⚙️ System Properties")
+        title = QLabel("System Properties")
         title.setFont(QFont("Segoe UI", 18, QFont.Weight.Bold))
         title.setStyleSheet("color: #00b4d8;")
         title_layout.addWidget(title)
         
-        self.refresh_label = QLabel("🔄 Live")
+        self.refresh_label = QLabel("Live")
         self.refresh_label.setStyleSheet("color: #00b4d8; font-size: 11px;")
         title_layout.addStretch()
         title_layout.addWidget(self.refresh_label)
@@ -97,7 +98,7 @@ class SystemPropertiesDialog(QDialog):
                 background: #151e2d; 
             }
             QTabBar::tab { 
-                padding: 10px 18px; 
+                padding: 10px 9px;
                 margin-right: 4px; 
                 border-top-left-radius: 6px;
                 border-top-right-radius: 6px;
@@ -114,21 +115,24 @@ class SystemPropertiesDialog(QDialog):
             }
         """)
         
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.setElideMode(Qt.TextElideMode.ElideRight)
+        self.tabs.setAccessibleName("System details · Ctrl+Tab for next page")
         # All tabs
-        self.tabs.addTab(self._create_system_tab(), "💻 System")
-        self.tabs.addTab(self._create_hardware_tab(), "⚡ Hardware")
-        self.tabs.addTab(self._create_gpu_tab(), "🎮 GPU")
-        self.tabs.addTab(self._create_battery_tab(), "🔋 Battery")
-        self.tabs.addTab(self._create_network_tab(), "🌐 Network")
-        self.tabs.addTab(self._create_storage_tab(), "💾 Storage")
-        self.tabs.addTab(self._create_processes_tab(), "📊 Processes")
+        self.tabs.addTab(self._create_system_tab(), "System")
+        self.tabs.addTab(self._create_hardware_tab(), "Hardware")
+        self.tabs.addTab(self._create_gpu_tab(), "GPU")
+        self.tabs.addTab(self._create_battery_tab(), "Battery")
+        self.tabs.addTab(self._create_network_tab(), "Network")
+        self.tabs.addTab(self._create_storage_tab(), "Storage")
+        self.tabs.addTab(self._create_processes_tab(), "Processes")
         
         layout.addWidget(self.tabs)
         
         # Button row
         btn_layout = QHBoxLayout()
         
-        refresh_btn = QPushButton("🔄 Refresh")
+        refresh_btn = QPushButton("Refresh")
         refresh_btn.setStyleSheet("""
             QPushButton {
                 background: #00b4d8;
@@ -181,7 +185,7 @@ class SystemPropertiesDialog(QDialog):
         
         icon_label = QLabel(icon)
         icon_label.setFont(QFont("Segoe UI Emoji", 18))
-        layout.addWidget(icon_label)
+        icon_label.hide()
         
         text_layout = QVBoxLayout()
         text_layout.setSpacing(2)
@@ -216,7 +220,7 @@ class SystemPropertiesDialog(QDialog):
         
         icon_label = QLabel(icon)
         icon_label.setFont(QFont("Segoe UI Emoji", 18))
-        layout.addWidget(icon_label)
+        icon_label.hide()
         
         content_layout = QVBoxLayout()
         content_layout.setSpacing(4)
@@ -492,6 +496,7 @@ class SystemPropertiesDialog(QDialog):
         """Get all GPUs including integrated via WMI on Windows"""
         import sys
         gpus = []
+        self.gpu_status = "No video adapters reported"
         
         if sys.platform == 'win32':
             try:
@@ -504,6 +509,7 @@ class SystemPropertiesDialog(QDialog):
                     capture_output=True, text=True, timeout=10,
                     creationflags=0x08000000  # CREATE_NO_WINDOW
                 )
+                result.check_returncode()
                 lines = [l.strip() for l in result.stdout.strip().split('\n') if l.strip()]
                 if len(lines) > 1:
                     headers = [h.strip() for h in lines[0].split(',')]
@@ -534,8 +540,10 @@ class SystemPropertiesDialog(QDialog):
                                     'is_integrated': is_integrated,
                                     'type': 'Integrated' if is_integrated else 'Dedicated'
                                 })
+            except PermissionError:
+                self.gpu_status = "Permission denied reading GPU"
             except Exception:
-                pass
+                self.gpu_status = "GPU query failed or WMIC is unavailable"
         
         # Also try GPUtil for dedicated GPU live stats
         if GPU_AVAILABLE:
@@ -589,7 +597,7 @@ class SystemPropertiesDialog(QDialog):
             
             # Dedicated GPUs section
             if dedicated:
-                section_label = QLabel("🎮 Dedicated Graphics")
+                section_label = QLabel("Dedicated Graphics")
                 section_label.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
                 section_label.setStyleSheet("color: #00b4d8; background: transparent;")
                 layout.addWidget(section_label)
@@ -628,7 +636,7 @@ class SystemPropertiesDialog(QDialog):
             
             # Integrated GPUs section
             if integrated:
-                section_label = QLabel("🔷 Integrated Graphics")
+                section_label = QLabel("Integrated Graphics")
                 section_label.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
                 section_label.setStyleSheet("color: #4fc3f7; background: transparent;")
                 layout.addWidget(section_label)
@@ -648,9 +656,9 @@ class SystemPropertiesDialog(QDialog):
                     layout.addWidget(self._create_info_card("✅", "Status", gpu.get('status', 'N/A')))
             
             if not dedicated and not integrated:
-                layout.addWidget(self._create_info_card("ℹ️", "GPU", "No GPU information available"))
+                layout.addWidget(self._create_info_card("ℹ️", "GPU", getattr(self, "gpu_status", "Querying GPU…")))
         else:
-            layout.addWidget(self._create_info_card("ℹ️", "GPU", "No GPU detected or unable to query GPU info"))
+            layout.addWidget(self._create_info_card("ℹ️", "GPU", getattr(self, "gpu_status", "Querying GPU…")))
         
         layout.addStretch()
         scroll.setWidget(widget)
@@ -672,29 +680,29 @@ class SystemPropertiesDialog(QDialog):
             layout.addWidget(self._create_progress_card("🔋", "Battery Level", int(battery.percent)))
             
             # Charging status
-            status = "⚡ Plugged In (Charging)" if battery.power_plugged else "🔌 On Battery"
+            status = "AC connected" if battery.power_plugged else "On Battery"
             layout.addWidget(self._create_info_card("🔌", "Power Status", status))
             
             # Time remaining
-            if battery.secsleft > 0 and battery.secsleft != psutil.POWER_TIME_UNLIMITED:
+            if not battery.power_plugged and battery.secsleft > 0 and battery.secsleft != psutil.POWER_TIME_UNLIMITED:
                 hours, remainder = divmod(battery.secsleft, 3600)
                 minutes, _ = divmod(remainder, 60)
                 time_str = f"{int(hours)}h {int(minutes)}m remaining"
             elif battery.power_plugged:
-                time_str = "Charging..."
+                time_str = "Unavailable on AC"
             else:
                 time_str = "Calculating..."
             layout.addWidget(self._create_info_card("⏱️", "Time Remaining", time_str))
             
             # Power mode indicator
             if battery.power_plugged:
-                mode = "🟢 AC Power"
+                mode = "AC Power"
             elif battery.percent > 50:
-                mode = "🔵 Normal"
+                mode = "Normal"
             elif battery.percent > 20:
-                mode = "🟡 Power Saver Recommended"
+                mode = "Power Saver Recommended"
             else:
-                mode = "🔴 Low Battery - Charge Now!"
+                mode = "Low Battery - Charge Now!"
             layout.addWidget(self._create_info_card("💡", "Power Mode", mode))
         else:
             layout.addWidget(self._create_info_card("🖥️", "Battery", "No battery detected (Desktop PC)"))
@@ -800,16 +808,12 @@ class SystemPropertiesDialog(QDialog):
         layout.addWidget(self._create_info_card("📊", "Total Processes", str(process_count)))
         
         # Top 5 CPU processes
-        processes = []
-        for proc in psutil.process_iter(['pid', 'name', 'cpu_percent', 'memory_percent']):
-            try:
-                processes.append(proc.info)
-            except:
-                continue
-        
+        processes = self.process_rows
+        if not processes:
+            layout.addWidget(QLabel("Waiting for active processes…"))
         # Sort by CPU
         top_cpu = sorted(processes, key=lambda x: x.get('cpu_percent', 0), reverse=True)[:5]
-        layout.addWidget(QLabel("🔥 Top CPU Processes"))
+        layout.addWidget(QLabel("Top CPU Processes (% of machine)"))
         for p in top_cpu:
             if p.get('cpu_percent', 0) > 0:
                 layout.addWidget(self._create_info_card("⚡", p.get('name', 'Unknown')[:25], 
@@ -817,7 +821,7 @@ class SystemPropertiesDialog(QDialog):
         
         # Sort by Memory
         top_mem = sorted(processes, key=lambda x: x.get('memory_percent', 0), reverse=True)[:5]
-        layout.addWidget(QLabel("🧠 Top Memory Processes"))
+        layout.addWidget(QLabel("Top Memory Processes"))
         for p in top_mem:
             if p.get('memory_percent', 0) > 0:
                 layout.addWidget(self._create_info_card("📈", p.get('name', 'Unknown')[:25], 
@@ -833,13 +837,21 @@ class SystemPropertiesDialog(QDialog):
         from utils.thread_pool import thread_pool
         self.pending = True
         self.refresh_label.setText("Updating…")
-        thread_pool.run_async(lambda: (self._get_cpu_name(), self._get_all_gpus()),
+        def collect():
+            from cpu_sampling import shared_sample as sample
+            total, rows = sample(include_inactive=True)
+            memory = psutil.virtual_memory().total
+            for row in rows:
+                row["memory_percent"] = (row["memory_mb"] or 0) * 1048576 * 100 / memory
+            return self._get_cpu_name(), self._get_all_gpus(), rows
+
+        thread_pool.run_async(collect, on_error=lambda error: self.refresh_label.setText("Stale · refresh failed · retry"),
                               on_result=self.apply_hardware, on_complete=lambda: setattr(self, "pending", False))
 
     def apply_hardware(self, values):
-        self.cpu_name, self.gpu_info = values
+        self.cpu_name, self.gpu_info, self.process_rows = values
         self.refresh_all_tabs()
-        self.refresh_label.setText("Updated")
+        self.refresh_label.setText("Updated · Ctrl+Tab for next page")
 
     def refresh_all_tabs(self):
         """Refresh all tabs (manual refresh)"""
@@ -850,13 +862,13 @@ class SystemPropertiesDialog(QDialog):
             page = self.tabs.widget(0)
             self.tabs.removeTab(0)
             page.deleteLater()
-        self.tabs.addTab(self._create_system_tab(), "💻 System")
-        self.tabs.addTab(self._create_hardware_tab(), "⚡ Hardware")
-        self.tabs.addTab(self._create_gpu_tab(), "🎮 GPU")
-        self.tabs.addTab(self._create_battery_tab(), "🔋 Battery")
-        self.tabs.addTab(self._create_network_tab(), "🌐 Network")
-        self.tabs.addTab(self._create_storage_tab(), "💾 Storage")
-        self.tabs.addTab(self._create_processes_tab(), "📊 Processes")
+        self.tabs.addTab(self._create_system_tab(), "System")
+        self.tabs.addTab(self._create_hardware_tab(), "Hardware")
+        self.tabs.addTab(self._create_gpu_tab(), "GPU")
+        self.tabs.addTab(self._create_battery_tab(), "Battery")
+        self.tabs.addTab(self._create_network_tab(), "Network")
+        self.tabs.addTab(self._create_storage_tab(), "Storage")
+        self.tabs.addTab(self._create_processes_tab(), "Processes")
         
         self.tabs.setCurrentIndex(current_index)
     

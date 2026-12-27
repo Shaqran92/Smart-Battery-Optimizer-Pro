@@ -58,15 +58,15 @@ class TimelineWidget(QWidget):
             painter.setPen(QPen(QColor("#94a3b8")))
             painter.setFont(QFont("Segoe UI", 11))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, 
-                           "📅 Timeline events will appear as the app collects data")
+                           "Timeline events will appear as the app collects data")
             painter.end()
             return
         
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         
-        line_x = 40
-        item_x = 60
+        line_x = 104
+        item_x = 122
         y = 20
         
         for evt in self._events:
@@ -89,8 +89,8 @@ class TimelineWidget(QWidget):
             # Timestamp
             painter.setPen(QPen(QColor("#94a3b8")))
             painter.setFont(QFont("Segoe UI", 8))
-            time_str = evt.timestamp.strftime("%H:%M")
-            painter.drawText(5, y + 5, 30, 20, Qt.AlignmentFlag.AlignRight, time_str)
+            time_str = evt.timestamp.strftime("%Y-%m-%d\n%H:%M")
+            painter.drawText(5, y + 5, 94, 45, Qt.AlignmentFlag.AlignRight, time_str)
             
             # Event card background
             card_w = self.width() - item_x - 20
@@ -149,10 +149,19 @@ class BatteryTimelineWidget(QWidget):
         layout.setContentsMargins(20, 20, 20, 20)
         
         # Header
-        header = QLabel("📅 Battery Timeline")
+        header = QLabel("Battery Timeline")
         header.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
         header.setStyleSheet("color: #00b4d8; background: transparent;")
         layout.addWidget(header)
+        from PyQt6.QtWidgets import QComboBox
+        layout.addWidget(QLabel("Last 500 session events · power events include AC connections and disconnections, not battery cycles."))
+        self.filter = QComboBox()
+        self.filter.setAccessibleName("Event type")
+        self.filter.addItem("All events", "")
+        for kind in TimelineWidget.EVENT_COLORS:
+            self.filter.addItem(kind.title(), kind)
+        self.filter.currentIndexChanged.connect(lambda: self.set_events(self._events))
+        layout.addWidget(self.filter)
         
         # Stats summary
         stats_row = QHBoxLayout()
@@ -161,7 +170,7 @@ class BatteryTimelineWidget(QWidget):
         self.total_events = self._stat_card("Total Events", "0", "#00b4d8")
         stats_row.addWidget(self.total_events[0])
         
-        self.charge_events = self._stat_card("Charge Cycles", "0", "#2196F3")
+        self.charge_events = self._stat_card("Power events", "0", "#2196F3")
         stats_row.addWidget(self.charge_events[0])
         
         self.anomaly_events = self._stat_card("Anomalies", "0", "#F44336")
@@ -183,7 +192,7 @@ class BatteryTimelineWidget(QWidget):
         t_layout = QVBoxLayout(timeline_card)
         t_layout.setContentsMargins(16, 16, 16, 16)
         
-        t_header = QLabel("📊 Event History")
+        t_header = QLabel("Event History")
         t_header.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
         t_header.setStyleSheet("color: #00b4d8; background: transparent; border: none;")
         t_layout.addWidget(t_header)
@@ -266,6 +275,8 @@ class BatteryTimelineWidget(QWidget):
     def set_events(self, events):
         """Set timeline events and update UI"""
         self._events = events
+        kind = self.filter.currentData()
+        events = [e for e in events if not kind or e.event_type == kind]
         self.timeline.set_events(events)
         
         # Update stats

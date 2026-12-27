@@ -154,10 +154,10 @@ class DiagnosticsWidget(QWidget):
             }}
         """)
 
-        tabs.addTab(self._create_health_tab(), "🩺 Health Check")
-        tabs.addTab(self._create_battery_report_tab(), "📊 Battery Report")
-        tabs.addTab(self._create_log_tab(), "📋 Log Viewer")
-        tabs.addTab(self._create_troubleshoot_tab(), "🔧 Troubleshooting")
+        tabs.addTab(self._create_health_tab(), "Health Check")
+        tabs.addTab(self._create_battery_report_tab(), "Battery Report")
+        tabs.addTab(self._create_log_tab(), "Log Viewer")
+        tabs.addTab(self._create_troubleshoot_tab(), "Troubleshooting")
         layout.addWidget(tabs)
 
         layout.addStretch()
@@ -215,7 +215,7 @@ class DiagnosticsWidget(QWidget):
         layout.addWidget(info)
 
         btn_row = QHBoxLayout()
-        gen_btn = AnimatedButton("📊 Generate Battery Report")
+        gen_btn = AnimatedButton("Generate Battery Report")
         gen_btn.setFixedHeight(38)
         gen_btn.clicked.connect(self.generate_battery_report)
         btn_row.addWidget(gen_btn)
@@ -246,7 +246,7 @@ class DiagnosticsWidget(QWidget):
         filter_row.addWidget(self.log_filter)
         filter_row.addStretch()
 
-        refresh_btn = AnimatedButton("🔄 Refresh Logs")
+        refresh_btn = AnimatedButton("Refresh Logs")
         refresh_btn.setFixedHeight(32)
         refresh_btn.clicked.connect(self._load_logs)
         filter_row.addWidget(refresh_btn)
@@ -269,21 +269,21 @@ class DiagnosticsWidget(QWidget):
         layout.setSpacing(12)
 
         issues = [
-            ("🔋 Battery drains too fast", [
+            ("Battery drains too fast", [
                 "Close unused apps and browser tabs",
                 "Reduce screen brightness below 60%",
                 "Switch to 'Max Battery' power plan",
                 "Disable Bluetooth/WiFi when not in use",
                 "Run Optimize from the sidebar",
             ]),
-            ("🌡️ Laptop runs too hot", [
+            ("Laptop runs too hot", [
                 "Clean laptop vents and fans",
                 "Use a cooling pad",
                 "Close CPU-intensive apps",
                 "Check Temperature Monitor page",
                 "Update GPU and chipset drivers",
             ]),
-            ("⚡ Charging issues", [
+            ("Charging issues", [
                 "Try a different power outlet",
                 "Inspect the charging cable and port",
                 "Remove the battery if removable and reinsert",
@@ -330,7 +330,7 @@ class DiagnosticsWidget(QWidget):
 
         self.results_table.setItem(row, 0, QTableWidgetItem(name))
 
-        status_icons = {"pass": "✅ Pass", "warning": "⚠️ Warning", "fail": "❌ Fail", "error": "❌ Error"}
+        status_icons = {"pass": "Pass", "warning": "Warning", "fail": "Fail", "error": "Error"}
         status_item = QTableWidgetItem(status_icons.get(status, status))
         colors = {"pass": Colors.SUCCESS, "warning": Colors.WARNING, "fail": Colors.ERROR, "error": Colors.ERROR}
         status_item.setForeground(QColor(colors.get(status, Colors.TEXT_SECONDARY)))
