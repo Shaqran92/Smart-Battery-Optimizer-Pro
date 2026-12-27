@@ -1,6 +1,12 @@
 # Smart Battery Optimizer Pro 4.1.0
 
-## Local Windows release
+## Refreshed Windows build
+
+The refreshed packages use [8570bab](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/commit/8570baba1a7c0c038426baa3c6d440ac16695772). The [CI run](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/actions/runs/51982755136) passed lint, type checks, Windows tests on Python 3.11 and 3.14, Windows packaging, and the Docker build. The table below documents the original verification.
+
+The refreshed local run passed 98 tests in 23.89 seconds. The standalone app started offscreen. A disposable Windows installation used the original v4.1.0 installer followed by the new installer. Both payloads matched their respective standalone SHA-256 digests. The updated installation started offscreen and uninstalled successfully. See the [README](README.md#verify-your-download) for the updated hashes.
+
+## Original Windows build
 
 Use either the standalone executable or the per-user installer in `release/4.1.0/`. Existing build outputs were retained. Both new files are unsigned. Compare the SHA-256 values in `SHA256SUMS.txt` to verify file integrity. The checksums do not authenticate a publisher.
 
@@ -30,7 +36,7 @@ The tests used Python 3.14.6, an isolated user profile and offscreen Qt. Coverag
 
 ## Hardware and remaining validation
 
-Windows and the app both reported 88% charge and 8,072 seconds remaining during a live sample. The capacity values produced 74.9% health. Same-level audio control and termination of a disposable loopback process passed. No live power-plan changes were made. Brightness and CPU temperature could not be verified through the available hardware interfaces. OEM charging controls, signed automatic distribution, enterprise policy enforcement, long-duration battery trials, visible wizard interactions and upgrades from older installations remain unverified or deferred. No signing certificate or trusted release feed was configured. The standalone smoke test took about 13.4 seconds including one-file extraction, initialization and shutdown in a single run.
+Windows and the app both reported 88% charge and 8,072 seconds remaining during a live sample. The capacity values produced 74.9% health. Same-level audio control and termination of a disposable loopback process passed. No live power-plan changes were made. Brightness and CPU temperature could not be verified through the available hardware interfaces. OEM charging controls, signed automatic distribution, enterprise policy enforcement, long-duration battery trials, visible wizard interactions and upgrades from versions before 4.1.0 remain unverified or deferred. No signing certificate or trusted release feed was configured. The standalone smoke test took about 13.4 seconds including one-file extraction, initialization and shutdown in a single run.
 
 ## Rebuild
 
