@@ -105,16 +105,6 @@ class ProfileCard(ModernCard):
         self.setLayout(layout)
         self.setMinimumHeight(250)
     
-    def get_profile_icon(self):
-        """Get profile icon based on type"""
-        icons = {
-            "maximum_performance": "🚀",
-            "balanced": "⚖️",
-            "power_saver": "🔋",
-            "ultra_power_saver": "🌙"
-        }
-        return icons.get(self.profile_id, "⚙️")
-    
     def set_active(self, active):
         """Set active state"""
         self.is_active = active
@@ -368,10 +358,6 @@ class ProfilesWidget(QWidget):
         # Title
         title_layout = QHBoxLayout()
         
-        title = QLabel("Power Profiles")
-        title.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
-        title.setStyleSheet("color: #00b4d8; background: transparent;")
-        title_layout.addWidget(title)
         
         title_layout.addStretch()
         

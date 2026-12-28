@@ -101,13 +101,9 @@ class OptimizationWidget(QWidget):
         layout.setSpacing(12)
         
         # Title
-        title = QLabel("Battery Optimization")
-        title.setFont(QFont("Segoe UI", 22, QFont.Weight.Bold))
-        title.setStyleSheet("color: #00b4d8; background: transparent;")
-        layout.addWidget(title)
         
         # Description
-        desc = QLabel("Optimize your system for maximum battery life and performance")
+        desc = QLabel("Choose actions below, then review the selected changes.")
         desc.setFont(QFont("Segoe UI", 10))
         desc.setStyleSheet("color: #94a3b8; background: transparent;")
         layout.addWidget(desc)
@@ -116,12 +112,12 @@ class OptimizationWidget(QWidget):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(15)
         
-        self.optimize_btn = AnimatedButton("Start Full Optimization")
+        self.optimize_btn = AnimatedButton("Review selection")
         self.optimize_btn.setMinimumHeight(50)
         self.optimize_btn.clicked.connect(self.start_optimization)
         btn_layout.addWidget(self.optimize_btn)
         
-        self.stop_btn = AnimatedButton("Stop Optimization")
+        self.stop_btn = AnimatedButton("Stop")
         self.stop_btn.setMinimumHeight(50)
         self.stop_btn._color = QColor("#F44336")
         self.stop_btn._hover_color = QColor("#D32F2F")

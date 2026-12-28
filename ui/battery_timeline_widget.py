@@ -35,13 +35,6 @@ class TimelineWidget(QWidget):
         "system": "#FF9800"
     }
     
-    SEVERITY_ICONS = {
-        "info": "ℹ️",
-        "success": "✅",
-        "warning": "⚠️",
-        "error": "❌"
-    }
-    
     def __init__(self, parent=None):
         super().__init__(parent)
         self._events = []
@@ -71,7 +64,7 @@ class TimelineWidget(QWidget):
         
         for evt in self._events:
             color = QColor(self.EVENT_COLORS.get(evt.event_type, "#94a3b8"))
-            icon = self.SEVERITY_ICONS.get(evt.severity, "ℹ️")
+            severity = evt.severity.title() + " · " if evt.severity in ("warning","error") else ""
             
             # Timeline line
             painter.setPen(QPen(QColor("#1e293b"), 2))
@@ -108,7 +101,7 @@ class TimelineWidget(QWidget):
             painter.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
             painter.drawText(item_x + 12, y + 5, int(card_w - 24), 20, 
                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                           f"{icon} {evt.title}")
+                           f"{severity}{evt.title}")
             
             # Description
             painter.setPen(QPen(QColor("#94a3b8")))
@@ -149,10 +142,6 @@ class BatteryTimelineWidget(QWidget):
         layout.setContentsMargins(20, 20, 20, 20)
         
         # Header
-        header = QLabel("Battery Timeline")
-        header.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
-        header.setStyleSheet("color: #00b4d8; background: transparent;")
-        layout.addWidget(header)
         from PyQt6.QtWidgets import QComboBox
         layout.addWidget(QLabel("Last 500 session events · power events include AC connections and disconnections, not battery cycles."))
         self.filter = QComboBox()

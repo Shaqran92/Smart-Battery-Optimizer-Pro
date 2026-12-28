@@ -4,7 +4,7 @@
 
 #define MyAppName "Smart Battery Optimizer Pro"
 #ifndef MyAppVersion
-#define MyAppVersion "4.1.1"
+#define MyAppVersion "5.0.0"
 #endif
 #ifndef AppSource
 #define AppSource "dist\SmartBatteryOptimizer.exe"

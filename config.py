@@ -15,7 +15,7 @@ class Config:
             "low_threshold": 20,
             "high_threshold": 80,
             "full_threshold": 100,
-            "check_interval": 60,
+            "check_interval": 30,
             "enable_smart_charging": True,
             "charge_limit_enabled": False,
             "charge_limit_threshold": 80
@@ -35,7 +35,8 @@ class Config:
             "notify_optimization": True,
             "minimize_to_tray": True,
             "start_minimized": False,
-            "refresh_interval": 5
+            "refresh_interval": 3,
+            "release_checks": True
         },
         "processes": {
             "excluded": ["explorer.exe", "Code.exe", "python.exe", "chrome.exe"],
@@ -63,6 +64,14 @@ class Config:
         self.config_file = self.config_dir / "config.json"
         self.backup_dir = self.config_dir / "backups"
         self.config = self.load_config()
+        self._revision = self._disk_revision()
+
+    def _disk_revision(self):
+        import hashlib
+        try:
+            return hashlib.sha256(self.config_file.read_bytes()).digest()
+        except FileNotFoundError:
+            return None
 
     def load_config(self):
         if self.config_file.exists():
@@ -144,6 +153,23 @@ class Config:
         return candidate
 
     def save_config(self, config=None):
+        from PyQt6.QtCore import QLockFile
+        self.config_dir.mkdir(parents=True, exist_ok=True)
+        lock = QLockFile(str(self.config_dir / "settings.lock"))
+        if not lock.tryLock(100):
+            raise OSError("Another settings update is in progress")
+        try:
+            if self._disk_revision() != self._revision:
+                self.config = self.load_config()
+                self._revision = self._disk_revision()
+                raise OSError("Settings changed in another window. Reopen settings and retry.")
+            result = self._commit(config)
+            self._revision = self._disk_revision()
+            return result
+        finally:
+            lock.unlock()
+
+    def _commit(self, config):
         candidate = self.validate(self.config if config is None else config)
         self.config_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=self.config_dir, delete=False) as stream:

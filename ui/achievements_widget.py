@@ -19,26 +19,26 @@ logger = logging.getLogger(__name__)
 
 
 BADGES = [
-    {"id": "first_opt", "name": "First Optimize", "icon": "⚡", "desc": "Run your first optimization"},
-    {"id": "power_saver", "name": "Power Saver", "icon": "🔋", "desc": "Use power saver mode for 1 hour"},
-    {"id": "night_owl", "name": "Night Owl", "icon": "🦉", "desc": "Use the app after midnight"},
-    {"id": "early_bird", "name": "Early Bird", "icon": "🐦", "desc": "Use the app before 6 AM"},
-    {"id": "streak_3", "name": "3-Day Streak", "icon": "🔥", "desc": "Use the app 3 days in a row"},
-    {"id": "streak_7", "name": "Weekly Warrior", "icon": "🏅", "desc": "Use the app 7 days in a row"},
-    {"id": "streak_30", "name": "Monthly Master", "icon": "👑", "desc": "Use the app 30 days in a row"},
-    {"id": "health_check", "name": "Health Inspector", "icon": "🩺", "desc": "Run a battery health check"},
-    {"id": "profile_5", "name": "Profile Pro", "icon": "👤", "desc": "Create 5 battery profiles"},
-    {"id": "ai_user", "name": "AI Explorer", "icon": "🤖", "desc": "View AI Insights page"},
-    {"id": "temp_check", "name": "Cool Operator", "icon": "❄️", "desc": "Keep CPU below 50°C for 1 hour"},
-    {"id": "reporter", "name": "Reporter", "icon": "📊", "desc": "Generate 3 reports"},
-    {"id": "scheduler", "name": "Scheduler", "icon": "📅", "desc": "Schedule 3 tasks"},
-    {"id": "full_charge", "name": "Fully Charged", "icon": "🔌", "desc": "Charge to 100%"},
-    {"id": "low_survivor", "name": "Low Power Survivor", "icon": "⚠️", "desc": "Survive below 5% battery"},
-    {"id": "dark_mode", "name": "Dark Side", "icon": "🌙", "desc": "Enable dark mode"},
-    {"id": "all_pages", "name": "Explorer", "icon": "🗺️", "desc": "Visit all pages"},
-    {"id": "speedrun", "name": "Speed Optimizer", "icon": "🏎️", "desc": "Optimize in under 10 seconds"},
-    {"id": "battery_80", "name": "Sweet Spot", "icon": "🎯", "desc": "Keep battery between 20-80% for a day"},
-    {"id": "champion", "name": "Champion", "icon": "🏆", "desc": "Earn all other badges"},
+    {"id": "first_opt", "name": "First Optimize", "desc": "Run your first optimization"},
+    {"id": "power_saver", "name": "Power Saver", "desc": "Use power saver mode for 1 hour"},
+    {"id": "night_owl", "name": "Night Owl", "desc": "Use the app after midnight"},
+    {"id": "early_bird", "name": "Early Bird", "desc": "Use the app before 6 AM"},
+    {"id": "streak_3", "name": "3-Day Streak", "desc": "Use the app 3 days in a row"},
+    {"id": "streak_7", "name": "Weekly Warrior", "desc": "Use the app 7 days in a row"},
+    {"id": "streak_30", "name": "Monthly Master", "desc": "Use the app 30 days in a row"},
+    {"id": "health_check", "name": "Health Inspector", "desc": "Run a battery health check"},
+    {"id": "profile_5", "name": "Profile Pro", "desc": "Create 5 battery profiles"},
+    {"id": "ai_user", "name": "AI Explorer", "desc": "View AI Insights page"},
+    {"id": "temp_check", "name": "Cool Operator", "desc": "Keep CPU below 50°C for 1 hour"},
+    {"id": "reporter", "name": "Reporter", "desc": "Generate 3 reports"},
+    {"id": "scheduler", "name": "Scheduler", "desc": "Schedule 3 tasks"},
+    {"id": "full_charge", "name": "Fully Charged", "desc": "Charge to 100%"},
+    {"id": "low_survivor", "name": "Low Power Survivor", "desc": "Survive below 5% battery"},
+    {"id": "dark_mode", "name": "Dark Side", "desc": "Enable dark mode"},
+    {"id": "all_pages", "name": "Explorer", "desc": "Visit all pages"},
+    {"id": "speedrun", "name": "Speed Optimizer", "desc": "Optimize in under 10 seconds"},
+    {"id": "battery_80", "name": "Sweet Spot", "desc": "Keep battery between 20-80% for a day"},
+    {"id": "champion", "name": "Champion", "desc": "Earn all other badges"},
 ]
 
 LEVELS = [
@@ -53,7 +53,7 @@ class BadgeCard(QFrame):
 
     def __init__(self, badge, earned=False, parent=None):
         super().__init__(parent)
-        self.setFixedSize(150, 140)
+        self.setMinimumSize(123, 116)
         border = Colors.WARNING if earned else Colors.BORDER
         bg = Colors.BG_CARD if earned else Colors.BG_PRIMARY
 
@@ -70,11 +70,10 @@ class BadgeCard(QFrame):
         layout.setSpacing(4)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        icon = QLabel(badge["icon"])
-        icon.setFont(QFont("Segoe UI Emoji", 28))
-        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setStyleSheet(f"background: transparent; color: {'white' if earned else Colors.TEXT_MUTED};")
-        layout.addWidget(icon)
+        state = QLabel("Earned" if earned else "In progress")
+        state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        state.setStyleSheet(f"border:none;background:transparent;color:{Colors.ACCENT if earned else Colors.TEXT_MUTED};font-size:11px;")
+        layout.addWidget(state)
 
         name = QLabel(badge["name"])
         name.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_SM, QFont.Weight.DemiBold))
@@ -86,11 +85,13 @@ class BadgeCard(QFrame):
         layout.addWidget(name)
 
         desc = QLabel(badge["desc"])
-        desc.setFont(QFont(Fonts.FAMILY, 7))
+        desc.setFont(QFont(Fonts.FAMILY, 9))
         desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
         desc.setStyleSheet(f"color: {Colors.TEXT_MUTED}; background: transparent;")
         desc.setWordWrap(True)
         layout.addWidget(desc)
+        for item in (name,desc):
+            item.setStyleSheet(item.styleSheet()+"border:none;")
 
         self.setLayout(layout)
 
@@ -192,10 +193,6 @@ class AchievementsWidget(QWidget):
         layout.setSpacing(16)
 
         # Header
-        header = QLabel("Achievements")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        layout.addWidget(header)
 
         # Stats card
         stats_card = ModernCard()
@@ -286,7 +283,7 @@ class AchievementsWidget(QWidget):
         sorted_badges = sorted(BADGES, key=lambda b: b["id"] not in earned_set)
         for i, badge in enumerate(sorted_badges):
             card = BadgeCard(badge, earned=badge["id"] in earned_set)
-            grid.addWidget(card, i // 5, i % 5)
+            grid.addWidget(card, i // 4, i % 4)
         layout.addLayout(grid)
 
         layout.addStretch()

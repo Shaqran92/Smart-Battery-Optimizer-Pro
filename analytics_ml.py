@@ -261,6 +261,10 @@ class MLAnalytics:
                     or not 0 <= (datetime.now() - recent[-1]["timestamp"]).total_seconds() <= 600):
                 return None
                 
+            # Avoid extrapolating one discrete gauge step as rapid discharge.
+            if 0 < recent[0]["battery_percent"] - recent[-1]["battery_percent"] < 2:
+                return None
+
             # Weighted linear regression: recent samples get more weight
             x_vals = [(s["timestamp"] - recent[0]["timestamp"]).total_seconds() / 3600 
                       for s in recent]
@@ -396,7 +400,7 @@ class MLAnalytics:
                 anomalies.append({
                     "type": "discharge_spike",
                     "severity": "high",
-                    "message": f"⚡ Abnormal discharge rate: {discharge_rate:.1f}%/hr (Z-score: {z_score:.1f})",
+                    "message": f"Abnormal discharge rate: {discharge_rate:.1f}%/hr (Z-score: {z_score:.1f})",
                     "z_score": z_score
                 })
                 severity_scores.append(3)
@@ -404,7 +408,7 @@ class MLAnalytics:
                 anomalies.append({
                     "type": "discharge_elevated",
                     "severity": "medium",
-                    "message": f"📈 Elevated discharge rate: {discharge_rate:.1f}%/hr",
+                    "message": f"Elevated discharge rate: {discharge_rate:.1f}%/hr",
                     "z_score": z_score
                 })
                 severity_scores.append(2)
@@ -417,7 +421,7 @@ class MLAnalytics:
                 anomalies.append({
                     "type": "temperature_critical",
                     "severity": "critical",
-                    "message": f"🌡️ Critical temperature: {temperature:.1f}°C",
+                    "message": f"Critical temperature: {temperature:.1f}°C",
                     "z_score": z_score
                 })
                 severity_scores.append(4)
@@ -425,7 +429,7 @@ class MLAnalytics:
                 anomalies.append({
                     "type": "temperature_warning",
                     "severity": "medium",
-                    "message": f"🌡️ Elevated temperature: {temperature:.1f}°C",
+                    "message": f"Elevated temperature: {temperature:.1f}°C",
                     "z_score": z_score
                 })
                 severity_scores.append(2)
@@ -442,7 +446,7 @@ class MLAnalytics:
                         anomalies.append({
                             "type": "rapid_drain",
                             "severity": "high",
-                            "message": f"🔋 Rapid battery drain detected: {hourly_rate:.0f}%/hr",
+                            "message": f"Rapid battery drain detected: {hourly_rate:.0f}%/hr",
                             "z_score": 0
                         })
                         severity_scores.append(3)
@@ -452,7 +456,7 @@ class MLAnalytics:
             anomalies.append({
                 "type": "phantom_drain",
                 "severity": "medium",
-                "message": f"👻 High drain ({discharge_rate:.0f}%/hr) despite low CPU ({cpu_percent:.0f}%)",
+                "message": f"High drain ({discharge_rate:.0f}%/hr) despite low CPU ({cpu_percent:.0f}%)",
                 "z_score": 0
             })
             severity_scores.append(2)
@@ -674,49 +678,49 @@ class MLAnalytics:
         
         # Health-based recommendations
         if health_percent < 50:
-            recommendations.append("🔴 Battery health critical — replacement strongly recommended")
+            recommendations.append("Battery health critical — replacement strongly recommended")
         elif health_percent < 70:
-            recommendations.append("🟠 Consider battery replacement within 3-6 months")
+            recommendations.append("Consider battery replacement within 3-6 months")
         elif health_percent < 85:
-            recommendations.append("🟡 Battery showing wear — optimize charging habits")
+            recommendations.append("Battery showing wear — optimize charging habits")
         
         if metrics:
             temp = metrics.get("temperature", 0)
             if temp > 45:
-                recommendations.append("🌡️ High temperature! Reduce workload and improve cooling")
+                recommendations.append("High temperature! Reduce workload and improve cooling")
             elif temp > 38:
-                recommendations.append("🌡️ Temperature elevated — avoid demanding tasks")
+                recommendations.append("Temperature elevated — avoid demanding tasks")
             
             charge = metrics.get("current_percent", 50)
             is_charging = metrics.get("is_charging", False)
             if is_charging and charge > 80:
-                recommendations.append("⚡ Unplug at 80% for optimal battery longevity")
+                recommendations.append("Unplug at 80% for optimal battery longevity")
             elif not is_charging and charge < 20:
-                recommendations.append("🔌 Low battery — connect charger soon")
+                recommendations.append("Low battery — connect charger soon")
             elif not is_charging and charge < 10:
-                recommendations.append("‼️ Critical battery level — plug in immediately")
+                recommendations.append("‼Critical battery level — plug in immediately")
             
             discharge = metrics.get("discharge_rate", 0)
             if discharge > 25:
-                recommendations.append("📉 Very high power drain — close unnecessary apps now")
+                recommendations.append("Very high power drain — close unnecessary apps now")
             elif discharge > 15:
-                recommendations.append("📉 High consumption — consider closing background apps")
+                recommendations.append("High consumption — consider closing background apps")
         
         # Time-of-day recommendations
         if 23 <= hour or hour < 6:
-            recommendations.append("🌙 Night mode: Enable power saver for overnight idle")
+            recommendations.append("Night mode: Enable power saver for overnight idle")
         elif 9 <= hour <= 17:
-            recommendations.append("💼 Work hours: Balance performance with battery conservation")
+            recommendations.append("Work hours: Balance performance with battery conservation")
         
         # EMA-based trend recommendation
         if self._discharge_ema_fast and self._discharge_ema_slow:
             if self._discharge_ema_fast > self._discharge_ema_slow * 1.3:
-                recommendations.append("📊 Power usage trending up — check for new demanding processes")
+                recommendations.append("Power usage trending up — check for new demanding processes")
         
         if not recommendations:
-            recommendations.append("✅ Battery operating within optimal parameters")
+            recommendations.append("Battery operating within optimal parameters")
         
-        recommendations.append("💡 Keep battery between 20-80% for maximum lifespan")
+        recommendations.append("Keep battery between 20-80% for maximum lifespan")
         
         return recommendations
     
@@ -725,21 +729,21 @@ class MLAnalytics:
         hour = datetime.now().hour
         
         if self._discharge_ema_fast and self._discharge_ema_fast > 20:
-            return "💡 High drain detected. Try closing background apps to extend battery life."
+            return "High drain detected. Try closing background apps to extend battery life."
         
         if self._temp_ema and self._temp_ema > 40:
-            return "🌡️ Your device is running warm. Let it cool down for better battery health."
+            return "Your device is running warm. Let it cool down for better battery health."
         
         if 23 <= hour or hour < 6:
-            return "🌙 Tip: Enable battery saver mode overnight to minimize unnecessary drain."
+            return "Tip: Enable battery saver mode overnight to minimize unnecessary drain."
         elif 6 <= hour < 9:
-            return "☀️ Good morning! Unplug at 80% charge for optimal battery longevity."
+            return "Good morning! Unplug at 80% charge for optimal battery longevity."
         elif 12 <= hour < 14:
-            return "🔋 Midday check: Review your power-hungry apps to optimize battery usage."
+            return "Midday check: Review your power-hungry apps to optimize battery usage."
         elif 17 <= hour < 20:
-            return "🌆 Evening tip: Reduce screen brightness to conserve remaining battery."
+            return "Evening tip: Reduce screen brightness to conserve remaining battery."
         else:
-            return "💡 Keep your battery between 20-80% for the longest possible lifespan."
+            return "Keep your battery between 20-80% for the longest possible lifespan."
     
     def _get_action_recommendations(self, efficiency: float, pattern: str) -> List[str]:
         """Get specific action recommendations"""

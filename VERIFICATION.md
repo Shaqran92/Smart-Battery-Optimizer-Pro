@@ -1,3 +1,7 @@
+# Windows verification
+
+See [v5 verification](docs/version-5.md) and the [v4.1.1 desktop review](DESKTOP_AUDIT.md). The following section records historical builds.
+
 # Smart Battery Optimizer Pro 4.1.0
 
 ## Refreshed Windows build

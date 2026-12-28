@@ -2,6 +2,20 @@
 
 All notable changes to Smart Battery Optimizer Pro are documented here.
 
+## [5.0.0](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/tag/v5.0.0)
+
+- Replaced decorative icons and repeated page headings with text navigation. Removed the startup animation, example notifications and duplicate shortcuts.
+- Added automatic refresh for visible pages and scheduled stable release checks with optional checksum-verified installer downloads.
+- Added Battery studio with recorded sessions, plan comparisons, health history, a recovery journal, app and process measurements and storage controls.
+- Added search, graph inspection, zoom, pan and visible-series export. Kept missing sensor readings separate from zeros.
+- Added single-instance launch, stale configuration detection, serialized sample retries and a reviewed 15-minute power-plan trial.
+- Added local API readiness, session reports and history-based energy scoring. Prediction confidence is nullable.
+- Added automated regression tests for Studio, settings, history and updates. See [verification and limitations](docs/version-5.md).
+
+## [4.1.1]
+
+- Added historical discharge forecasts, interactive charts, profile editing and reviewed optimization. [Published release](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/tag/v4.1.1).
+
 ## [4.0] - 2024-01-15 - MAJOR UPDATE: Optimization Edition for Low-Spec Machines
 
 ### 🎯 Major Achievements

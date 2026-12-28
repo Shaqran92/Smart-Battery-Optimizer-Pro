@@ -293,6 +293,16 @@ class CalibrationWizard(QDialog):
     def go_next(self):
         """Go to next step"""
         if self.current_step < 3:
+            battery=psutil.sensors_battery()
+            if not battery:
+                self.next_btn.setToolTip("No battery detected")
+                return
+            if self.current_step == 1 and (battery.power_plugged or battery.percent > 5):
+                self.update_drain_status()
+                return
+            if self.current_step == 2 and (not battery.power_plugged or battery.percent < 100):
+                self.update_charge_status()
+                return
             self.current_step += 1
             self.stack.setCurrentIndex(self.current_step)
             self.progress.setValue(self.current_step)

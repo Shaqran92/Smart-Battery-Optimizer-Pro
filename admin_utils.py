@@ -63,6 +63,7 @@ def run_as_admin():
                 logger.info("Admin restart initiated successfully")
             else:
                 logger.error(f"ShellExecuteW failed with code: {result}")
+                return False
             sys.exit()
         except Exception as e:
             logger.error(f"Failed to restart as admin: {e}")

@@ -32,11 +32,6 @@ class ScheduledTaskCard(ModernCard):
         layout.setContentsMargins(15, 15, 15, 15)
         layout.setSpacing(15)
         
-        # Task icon
-        icon_label = QLabel(self.get_task_icon())
-        icon_label.setFont(QFont("Segoe UI Emoji", 24))
-        icon_label.hide()
-        
         # Task info
         info_layout = QVBoxLayout()
         info_layout.setSpacing(5)
@@ -48,7 +43,7 @@ class ScheduledTaskCard(ModernCard):
         
         time_str = self.task_data.get("time", "00:00")
         task_type = self.task_data.get("type", "optimization")
-        desc_label = QLabel(f"⏰ {time_str} • {task_type.replace('_', ' ').title()}")
+        desc_label = QLabel(f"{time_str} • {task_type.replace('_', ' ').title()}")
         desc_label.setFont(QFont("Segoe UI", 9))
         desc_label.setStyleSheet("color: #94a3b8; background: transparent;")
         info_layout.addWidget(desc_label)
@@ -91,17 +86,6 @@ class ScheduledTaskCard(ModernCard):
         
         self.setLayout(layout)
     
-    def get_task_icon(self):
-        """Get icon based on task type"""
-        task_type = self.task_data.get("type", "")
-        icons = {
-            "optimization": "⚡",
-            "battery_check": "🔋",
-            "cleanup": "🧹",
-            "backup": "💾"
-        }
-        return icons.get(task_type, "📋")
-
 
 class CreateTaskDialog(QDialog):
     """Dialog for creating scheduled tasks"""
@@ -313,10 +297,6 @@ class SchedulerWidget(QWidget):
         # Title row
         title_layout = QHBoxLayout()
         
-        title = QLabel("Task Scheduler")
-        title.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
-        title.setStyleSheet("color: #00b4d8; background: transparent;")
-        title_layout.addWidget(title)
         
         title_layout.addStretch()
         
@@ -390,13 +370,14 @@ class SchedulerWidget(QWidget):
                 return
             
             # Add task
-            self.scheduler.add_task(
+            if not self.persist(self.scheduler.add_task,
                 data["name"],
                 data["type"],
                 data["time"],
                 data["options"],
                 data["weekdays"]
-            )
+            ):
+                return
             
             # Reload
             self.load_tasks()
@@ -406,6 +387,18 @@ class SchedulerWidget(QWidget):
                 f"Task '{data['name']}' scheduled for {data['time']}"
             )
     
+    def persist(self, operation, *args):
+        try:
+            operation(*args)
+            return True
+        except (ValueError,OSError) as error:
+            self.load_tasks()
+            self.scheduler_toggle.blockSignals(True)
+            self.scheduler_toggle.setChecked(self.scheduler.enabled)
+            self.scheduler_toggle.blockSignals(False)
+            QMessageBox.warning(self,"Schedule not saved",str(error))
+            return False
+
     def delete_task(self, task_name):
         """Delete a task"""
         reply = QMessageBox.question(
@@ -415,18 +408,21 @@ class SchedulerWidget(QWidget):
         )
         
         if reply == QMessageBox.StandardButton.Yes:
-            self.scheduler.remove_task(task_name)
+            self.persist(self.scheduler.remove_task,task_name)
             self.load_tasks()
     
     def toggle_task(self, task_name, enabled):
         """Toggle task enabled state"""
-        self.scheduler.toggle_task(task_name, enabled)
+        self.persist(self.scheduler.toggle_task,task_name,enabled)
+        self.load_tasks()
     
     def toggle_scheduler(self, enabled):
         """Toggle scheduler on/off"""
         if enabled:
-            self.scheduler.start()
+            if not self.persist(self.scheduler.start):
+                return
             logger.info("Scheduler started")
         else:
-            self.scheduler.stop()
+            if not self.persist(self.scheduler.stop):
+                return
             logger.info("Scheduler stopped")

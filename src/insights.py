@@ -5,6 +5,11 @@ from datetime import datetime
 from statistics import mean, median
 
 
+def local_time(value):
+    stamp = datetime.fromisoformat(value)
+    return stamp.astimezone().replace(tzinfo=None) if stamp.tzinfo else stamp
+
+
 def discharge_windows(rows):
     """Non-overlapping windows reduce noise from whole-percent readings."""
     start = previous = None
@@ -12,7 +17,11 @@ def discharge_windows(rows):
         if row["power_plugged"]:
             start = previous = None
             continue
-        now = datetime.fromisoformat(row["timestamp"])
+        try:
+            now = local_time(row["timestamp"])
+        except (ValueError, TypeError):
+            start = previous = None
+            continue
         if (
             previous is None
             or not 0 < (now - previous[0]).total_seconds() <= 600
@@ -53,9 +62,7 @@ def summarize(db):
     if health and all(
         h["design_capacity"] == health[0]["design_capacity"] for h in health
     ):
-        span = datetime.fromisoformat(health[0]["timestamp"]) - datetime.fromisoformat(
-            health[-1]["timestamp"]
-        )
+        span = local_time(health[0]["timestamp"]) - local_time(health[-1]["timestamp"])
         if span.days >= 30:
             change = round(
                 health[0]["health_percent"] - health[-1]["health_percent"], 2
@@ -69,6 +76,11 @@ def summarize(db):
         "forecast_points_per_hour": median(rates[-20:]) if len(rates) >= 4 else None,
         "mean_absolute_error": round(mean(errors), 2) if errors else None,
         "evaluations": len(errors),
+        "recent_error_p90": (
+            round(sorted(errors[-100:])[int((min(100, len(errors)) - 1) * 0.9)], 2)
+            if len(errors) >= 10
+            else None
+        ),
         "health_change_points": change,
         "plans": {
             name: {"windows": len(values), "points_per_hour": round(mean(values), 2)}

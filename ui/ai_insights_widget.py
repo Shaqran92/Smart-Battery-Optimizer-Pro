@@ -253,34 +253,6 @@ class AIInsightsWidget(QWidget):
         layout.setSpacing(16)
         layout.setContentsMargins(20, 20, 20, 20)
         
-        # Header with refresh button
-        header_layout = QHBoxLayout()
-        header = QLabel("AI Insights")
-        header.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
-        header.setStyleSheet("color: #00b4d8; background: transparent;")
-        header_layout.addWidget(header)
-        header_layout.addStretch()
-        
-        self.refresh_btn = QPushButton("Refresh")
-        self.refresh_btn.setFont(QFont("Segoe UI", 10))
-        self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.refresh_btn.clicked.connect(self.refresh_requested.emit)
-        self.refresh_btn.setStyleSheet("""
-            QPushButton {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #00b4d8, stop:1 #0099cc);
-                color: #0b1120; border: none; border-radius: 8px;
-                padding: 10px 20px; font-weight: bold;
-            }
-            QPushButton:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #00d4ff, stop:1 #00b8e6);
-            }
-            QPushButton:pressed { background: #0099cc; }
-        """)
-        header_layout.addWidget(self.refresh_btn)
-        layout.addLayout(header_layout)
-        
         from ui.analytics_charts_widget import LineChart
         history, summary = self._create_card("Discharge outlook", "", "#6de1ee")
         self.outlook = QLabel("Reading local battery history…")
@@ -374,7 +346,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_prediction_card(self) -> QFrame:
         """Create health prediction card"""
-        card, layout = self._create_card("Wear estimate · 1 cycle/day", "🔮", "#00b4d8")
+        card, layout = self._create_card("Wear estimate · 1 cycle/day", "", "#00b4d8")
         
         # Status badge
         self.health_status = QLabel("Analyzing...")
@@ -411,7 +383,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_score_card(self) -> QFrame:
         """Create energy score card with component breakdown"""
-        card, layout = self._create_card("Estimated energy score", "⚡", "#4CAF50")
+        card, layout = self._create_card("Estimated energy score", "", "#4CAF50")
         
         # Grade + score row
         grade_row = QHBoxLayout()
@@ -443,7 +415,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_trend_card(self) -> QFrame:
         """Create battery trend sparkline card"""
-        card, layout = self._create_card("Battery Trend", "📊", "#2196F3")
+        card, layout = self._create_card("Battery Trend", "", "#2196F3")
         
         # Trend info row
         info_row = QHBoxLayout()
@@ -468,7 +440,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_heatmap_card(self) -> QFrame:
         """Create 24-hour usage heatmap card"""
-        card, layout = self._create_card("Usage Heatmap (24h)", "🔥", "#FF9800")
+        card, layout = self._create_card("Usage Heatmap (24h)", "", "#FF9800")
         
         self.heatmap_widget = HeatmapWidget()
         self.heatmap_widget.setMinimumHeight(70)
@@ -493,7 +465,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_anomaly_card(self) -> QFrame:
         """Create anomaly detection card with severity"""
-        card, layout = self._create_card("Anomaly Detection", "🛡️", "#F44336")
+        card, layout = self._create_card("Anomaly Detection", "", "#F44336")
         
         self.anomaly_status = QLabel("System Normal")
         self.anomaly_status.setFont(QFont("Segoe UI", 11))
@@ -515,7 +487,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_accuracy_card(self) -> QFrame:
         """Create prediction accuracy card"""
-        card, layout = self._create_card("One-hour forecast error", "📈", "#9C27B0")
+        card, layout = self._create_card("One-hour forecast error", "", "#9C27B0")
         
         acc_row = QHBoxLayout()
         self.accuracy_value = QLabel("--")
@@ -555,7 +527,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_power_apps_card(self) -> QFrame:
         """Create power hungry apps card"""
-        card, layout = self._create_card("Highest CPU usage · % of machine", "⚡", "#E91E63")
+        card, layout = self._create_card("Highest CPU usage · % of machine", "", "#E91E63")
         
         self.power_apps_list = QLabel("No data yet — monitoring in progress")
         self.power_apps_list.setFont(QFont("Segoe UI", 10))
@@ -571,7 +543,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_risk_card(self) -> QFrame:
         """Create risk factors card"""
-        card, layout = self._create_card("Risk Factors", "📊", "#2196F3")
+        card, layout = self._create_card("Risk Factors", "", "#2196F3")
         
         self.risk_list = QLabel("No risk factors identified")
         self.risk_list.setFont(QFont("Segoe UI", 10))
@@ -587,7 +559,7 @@ class AIInsightsWidget(QWidget):
     
     def _create_recommendations_card(self) -> QFrame:
         """Create recommendations card"""
-        card, layout = self._create_card("AI Recommendations", "💡", "#00BCD4")
+        card, layout = self._create_card("AI Recommendations", "", "#00BCD4")
         
         self.recommendations_list = QLabel("Loading recommendations...")
         self.recommendations_list.setFont(QFont("Segoe UI", 11))
@@ -655,7 +627,7 @@ class AIInsightsWidget(QWidget):
         error = data["mean_absolute_error"]
         rows = data["recent_intervals"]
         self.comparison.setVisible(bool(rows))
-        self.comparison.parentWidget().setMinimumHeight(370 if rows else 155)
+        self.comparison.parentWidget().setMinimumHeight(396 if rows else 155)
         self.comparison.set_data([r["observed"] for r in rows],
                                  [f"#{i}" for i in range(count - len(rows) + 1, count + 1)],
                                  [r["forecast"] for r in rows])
@@ -670,6 +642,8 @@ class AIInsightsWidget(QWidget):
             detail += f"Mean absolute error {error:.1f} points/h across {data['evaluations']} later intervals. "
         else:
             detail += "The next interval will test the first forecast. "
+        if data.get("recent_error_p90") is not None:
+            detail += f"Recent 90th percentile absolute error {data['recent_error_p90']:.1f} pts/h. "
         latest = rows[-1]
         if latest["forecast"] is not None:
             change = latest["observed"] - latest["forecast"]
@@ -720,7 +694,7 @@ class AIInsightsWidget(QWidget):
         # Risk factors
         risks = prediction.get("risk_factors", [])
         if risks and risks[0] != "No major risk factors detected":
-            self.risk_list.setText("⚠️ " + "\n⚠️ ".join(risks))
+            self.risk_list.setText("\n".join(risks))
             self.risk_list.setStyleSheet("""
                 background: rgba(255, 152, 0, 0.1); color: #FF9800;
                 padding: 12px; border-radius: 8px; border: none;
@@ -839,13 +813,13 @@ class AIInsightsWidget(QWidget):
         
         if trend_prediction:
             direction_map = {
-                "rapid_drain": ("⬇️ Rapid Drain", "#F44336"),
-                "down": ("↘️ Draining", "#FF9800"),
+                "rapid_drain": ("⬇Rapid Drain", "#F44336"),
+                "down": ("↘Draining", "#FF9800"),
                 "slow_drain": ("↘ Slow Drain", "#FFC107"),
                 "stable": ("→ Stable", "#4CAF50"),
                 "slow_charge": ("↗ Charging", "#8BC34A"),
-                "up": ("↗️ Charging", "#2196F3"),
-                "rapid_charge": ("⬆️ Fast Charge", "#00b4d8")
+                "up": ("↗Charging", "#2196F3"),
+                "rapid_charge": ("⬆Fast Charge", "#00b4d8")
             }
             text, color = direction_map.get(trend_prediction.direction, ("→ Stable", "#4CAF50"))
             self.trend_direction.setText(text)

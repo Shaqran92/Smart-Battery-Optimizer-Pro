@@ -2,7 +2,9 @@
 
 ## System Overview
 
-Smart Battery Optimizer Pro is a production-grade battery management system built with Clean Architecture principles.
+The active Windows client starts at `main.py`. PyQt pages use both top-level desktop modules and the shared services in `src/`. `history_writer.py` queues desktop writes. `battery_health.py` saves each state and any related health measurement in one SQLite transaction. `src/session_report.py` and `src/insights.py` serve desktop and API projections. `operations.py` owns the local settings journal. See [v5 behavior](version-5.md).
+
+The following design notes describe the earlier architecture and goals. Some interfaces and optional adapters remain outside the desktop execution path.
 
 ## Architecture Layers
 

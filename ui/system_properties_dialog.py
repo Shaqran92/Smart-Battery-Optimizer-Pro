@@ -169,7 +169,7 @@ class SystemPropertiesDialog(QDialog):
         
         layout.addLayout(btn_layout)
     
-    def _create_info_card(self, icon: str, title: str, value: str) -> QFrame:
+    def _create_info_card(self, title: str, value: str) -> QFrame:
         """Create an info card widget"""
         card = QFrame()
         card.setStyleSheet("""
@@ -183,9 +183,6 @@ class SystemPropertiesDialog(QDialog):
         layout = QHBoxLayout(card)
         layout.setContentsMargins(12, 8, 12, 8)
         
-        icon_label = QLabel(icon)
-        icon_label.setFont(QFont("Segoe UI Emoji", 18))
-        icon_label.hide()
         
         text_layout = QVBoxLayout()
         text_layout.setSpacing(2)
@@ -204,7 +201,7 @@ class SystemPropertiesDialog(QDialog):
         layout.addLayout(text_layout, 1)
         return card
     
-    def _create_progress_card(self, icon: str, title: str, value: int, suffix: str = "%") -> QFrame:
+    def _create_progress_card(self, title: str, value: int, suffix: str = "%") -> QFrame:
         """Create an info card with progress bar"""
         card = QFrame()
         card.setStyleSheet("""
@@ -218,9 +215,6 @@ class SystemPropertiesDialog(QDialog):
         layout = QHBoxLayout(card)
         layout.setContentsMargins(12, 8, 12, 8)
         
-        icon_label = QLabel(icon)
-        icon_label.setFont(QFont("Segoe UI Emoji", 18))
-        icon_label.hide()
         
         content_layout = QVBoxLayout()
         content_layout.setSpacing(4)
@@ -263,22 +257,22 @@ class SystemPropertiesDialog(QDialog):
         
         # OS Info
         os_info = f"{platform.system()} {platform.release()}"
-        layout.addWidget(self._create_info_card("💻", "Operating System", os_info))
-        layout.addWidget(self._create_info_card("📋", "Version", platform.version()))
-        layout.addWidget(self._create_info_card("🔧", "Architecture", platform.machine()))
-        layout.addWidget(self._create_info_card("🖥️", "Computer Name", platform.node()))
-        layout.addWidget(self._create_info_card("👤", "Username", psutil.Process().username()))
-        layout.addWidget(self._create_info_card("🐍", "Python Version", platform.python_version()))
+        layout.addWidget(self._create_info_card("Operating System", os_info))
+        layout.addWidget(self._create_info_card("Version", platform.version()))
+        layout.addWidget(self._create_info_card("Architecture", platform.machine()))
+        layout.addWidget(self._create_info_card("Computer Name", platform.node()))
+        layout.addWidget(self._create_info_card("Username", psutil.Process().username()))
+        layout.addWidget(self._create_info_card("Python Version", platform.python_version()))
         
         # Boot time
         boot_time = datetime.fromtimestamp(psutil.boot_time())
-        layout.addWidget(self._create_info_card("⏱️", "System Boot Time", boot_time.strftime("%Y-%m-%d %H:%M:%S")))
+        layout.addWidget(self._create_info_card("System Boot Time", boot_time.strftime("%Y-%m-%d %H:%M:%S")))
         
         # Uptime
         uptime = datetime.now() - boot_time
         hours, remainder = divmod(int(uptime.total_seconds()), 3600)
         minutes, _ = divmod(remainder, 60)
-        layout.addWidget(self._create_info_card("⏰", "Uptime", f"{hours}h {minutes}m"))
+        layout.addWidget(self._create_info_card("Uptime", f"{hours}h {minutes}m"))
         
         layout.addStretch()
         scroll.setWidget(widget)
@@ -296,41 +290,41 @@ class SystemPropertiesDialog(QDialog):
         
         # CPU - Get detailed info using WMI for actual name
         cpu_name = self.cpu_name
-        layout.addWidget(self._create_info_card("⚡", "Processor", cpu_name))
+        layout.addWidget(self._create_info_card("Processor", cpu_name))
         
         # Parse CPU to get type and generation
         cpu_type, cpu_gen = self._parse_cpu_info(cpu_name)
         if cpu_type:
-            layout.addWidget(self._create_info_card("🏭", "Processor Type", cpu_type))
+            layout.addWidget(self._create_info_card("Processor Type", cpu_type))
         if cpu_gen:
-            layout.addWidget(self._create_info_card("📊", "Generation", cpu_gen))
+            layout.addWidget(self._create_info_card("Generation", cpu_gen))
         
         # CPU Architecture
         arch = platform.machine()
         arch_detail = "64-bit" if "64" in arch else "32-bit"
-        layout.addWidget(self._create_info_card("🔧", "Architecture", f"{arch} ({arch_detail})"))
+        layout.addWidget(self._create_info_card("Architecture", f"{arch} ({arch_detail})"))
         
         cores = f"{psutil.cpu_count(logical=False)} Cores / {psutil.cpu_count(logical=True)} Threads"
-        layout.addWidget(self._create_info_card("🔢", "CPU Cores", cores))
+        layout.addWidget(self._create_info_card("CPU Cores", cores))
         
         # CPU Frequency
         try:
             freq = psutil.cpu_freq()
             if freq:
                 max_freq = f" (Max: {freq.max:.0f} MHz)" if freq.max else ""
-                layout.addWidget(self._create_info_card("📶", "CPU Frequency", f"{freq.current:.0f} MHz{max_freq}"))
+                layout.addWidget(self._create_info_card("CPU Frequency", f"{freq.current:.0f} MHz{max_freq}"))
         except:
             pass
         
         # CPU Usage with progress
         cpu_percent = int(psutil.cpu_percent(interval=None))
-        layout.addWidget(self._create_progress_card("📊", "CPU Usage", cpu_percent))
+        layout.addWidget(self._create_progress_card("CPU Usage", cpu_percent))
         
         # RAM
         mem = psutil.virtual_memory()
         ram_total = f"{mem.total / (1024**3):.1f} GB"
-        layout.addWidget(self._create_info_card("🧠", "Total RAM", ram_total))
-        layout.addWidget(self._create_progress_card("📈", "RAM Usage", int(mem.percent)))
+        layout.addWidget(self._create_info_card("Total RAM", ram_total))
+        layout.addWidget(self._create_progress_card("RAM Usage", int(mem.percent)))
         
         layout.addStretch()
         scroll.setWidget(widget)
@@ -603,29 +597,29 @@ class SystemPropertiesDialog(QDialog):
                 layout.addWidget(section_label)
                 
                 for i, gpu in enumerate(dedicated):
-                    layout.addWidget(self._create_info_card("🎮", f"GPU {i+1}", gpu['name']))
-                    layout.addWidget(self._create_info_card("📋", "Type", "Dedicated Graphics"))
+                    layout.addWidget(self._create_info_card(f"GPU {i+1}", gpu['name']))
+                    layout.addWidget(self._create_info_card("Type", "Dedicated Graphics"))
                     
                     if 'load' in gpu:
-                        layout.addWidget(self._create_progress_card("📊", "GPU Load", int(gpu['load'])))
+                        layout.addWidget(self._create_progress_card("GPU Load", int(gpu['load'])))
                     if 'mem_used' in gpu and 'mem_total' in gpu:
                         mem_pct = int((gpu['mem_used'] / gpu['mem_total']) * 100) if gpu['mem_total'] > 0 else 0
-                        layout.addWidget(self._create_progress_card("🧠", "VRAM Usage", mem_pct))
-                        layout.addWidget(self._create_info_card("💾", "VRAM",
+                        layout.addWidget(self._create_progress_card("VRAM Usage", mem_pct))
+                        layout.addWidget(self._create_info_card("VRAM",
                             f"{gpu['mem_used']:.0f} MB / {gpu['mem_total']:.0f} MB"))
                     elif gpu.get('vram_mb', 0) > 0:
-                        layout.addWidget(self._create_info_card("💾", "VRAM", f"{gpu['vram_mb']:.0f} MB"))
+                        layout.addWidget(self._create_info_card("VRAM", f"{gpu['vram_mb']:.0f} MB"))
                     
                     if 'temperature' in gpu and gpu['temperature']:
                         temp = gpu['temperature']
-                        temp_color = "🟢" if temp < 60 else "🟡" if temp < 80 else "🔴"
-                        layout.addWidget(self._create_info_card("🌡️", "Temperature", f"{temp_color} {temp}°C"))
+                        temp_color = "" if temp < 60 else "" if temp < 80 else ""
+                        layout.addWidget(self._create_info_card("Temperature", f"{temp_color} {temp}°C"))
                     
-                    layout.addWidget(self._create_info_card("🔧", "Driver", gpu.get('driver', 'N/A')))
-                    layout.addWidget(self._create_info_card("✅", "Status", gpu.get('status', 'N/A')))
+                    layout.addWidget(self._create_info_card("Driver", gpu.get('driver', 'N/A')))
+                    layout.addWidget(self._create_info_card("Status", gpu.get('status', 'N/A')))
                     
                     if gpu.get('refresh_rate', 'N/A') != 'N/A':
-                        layout.addWidget(self._create_info_card("🖥️", "Refresh Rate", f"{gpu['refresh_rate']} Hz"))
+                        layout.addWidget(self._create_info_card("Refresh Rate", f"{gpu['refresh_rate']} Hz"))
             
             # Separator
             if dedicated and integrated:
@@ -642,23 +636,23 @@ class SystemPropertiesDialog(QDialog):
                 layout.addWidget(section_label)
                 
                 for i, gpu in enumerate(integrated):
-                    layout.addWidget(self._create_info_card("🔷", f"iGPU {i+1}", gpu['name']))
-                    layout.addWidget(self._create_info_card("📋", "Type", "Integrated Graphics"))
+                    layout.addWidget(self._create_info_card(f"iGPU {i+1}", gpu['name']))
+                    layout.addWidget(self._create_info_card("Type", "Integrated Graphics"))
                     
                     if gpu.get('vram_mb', 0) > 0:
                         vram = gpu['vram_mb']
                         if vram >= 1024:
-                            layout.addWidget(self._create_info_card("💾", "Shared Memory", f"{vram/1024:.1f} GB"))
+                            layout.addWidget(self._create_info_card("Shared Memory", f"{vram/1024:.1f} GB"))
                         else:
-                            layout.addWidget(self._create_info_card("💾", "Shared Memory", f"{vram:.0f} MB"))
+                            layout.addWidget(self._create_info_card("Shared Memory", f"{vram:.0f} MB"))
                     
-                    layout.addWidget(self._create_info_card("🔧", "Driver", gpu.get('driver', 'N/A')))
-                    layout.addWidget(self._create_info_card("✅", "Status", gpu.get('status', 'N/A')))
+                    layout.addWidget(self._create_info_card("Driver", gpu.get('driver', 'N/A')))
+                    layout.addWidget(self._create_info_card("Status", gpu.get('status', 'N/A')))
             
             if not dedicated and not integrated:
-                layout.addWidget(self._create_info_card("ℹ️", "GPU", getattr(self, "gpu_status", "Querying GPU…")))
+                layout.addWidget(self._create_info_card("GPU", getattr(self, "gpu_status", "Querying GPU…")))
         else:
-            layout.addWidget(self._create_info_card("ℹ️", "GPU", getattr(self, "gpu_status", "Querying GPU…")))
+            layout.addWidget(self._create_info_card("GPU", getattr(self, "gpu_status", "Querying GPU…")))
         
         layout.addStretch()
         scroll.setWidget(widget)
@@ -677,11 +671,11 @@ class SystemPropertiesDialog(QDialog):
         battery = psutil.sensors_battery()
         if battery:
             # Battery percentage
-            layout.addWidget(self._create_progress_card("🔋", "Battery Level", int(battery.percent)))
+            layout.addWidget(self._create_progress_card("Battery Level", int(battery.percent)))
             
             # Charging status
             status = "AC connected" if battery.power_plugged else "On Battery"
-            layout.addWidget(self._create_info_card("🔌", "Power Status", status))
+            layout.addWidget(self._create_info_card("Power Status", status))
             
             # Time remaining
             if not battery.power_plugged and battery.secsleft > 0 and battery.secsleft != psutil.POWER_TIME_UNLIMITED:
@@ -692,7 +686,7 @@ class SystemPropertiesDialog(QDialog):
                 time_str = "Unavailable on AC"
             else:
                 time_str = "Calculating..."
-            layout.addWidget(self._create_info_card("⏱️", "Time Remaining", time_str))
+            layout.addWidget(self._create_info_card("Time Remaining", time_str))
             
             # Power mode indicator
             if battery.power_plugged:
@@ -703,9 +697,9 @@ class SystemPropertiesDialog(QDialog):
                 mode = "Power Saver Recommended"
             else:
                 mode = "Low Battery - Charge Now!"
-            layout.addWidget(self._create_info_card("💡", "Power Mode", mode))
+            layout.addWidget(self._create_info_card("Power Mode", mode))
         else:
-            layout.addWidget(self._create_info_card("🖥️", "Battery", "No battery detected (Desktop PC)"))
+            layout.addWidget(self._create_info_card("Battery", "No battery detected (Desktop PC)"))
         
         layout.addStretch()
         scroll.setWidget(widget)
@@ -722,7 +716,7 @@ class SystemPropertiesDialog(QDialog):
         layout.setSpacing(8)
         
         # Hostname
-        layout.addWidget(self._create_info_card("🖥️", "Hostname", socket.gethostname()))
+        layout.addWidget(self._create_info_card("Hostname", socket.gethostname()))
         
         # IP Address
         try:
@@ -730,9 +724,9 @@ class SystemPropertiesDialog(QDialog):
             s.connect(("8.8.8.8", 80))
             local_ip = s.getsockname()[0]
             s.close()
-            layout.addWidget(self._create_info_card("🌐", "Local IP Address", local_ip))
+            layout.addWidget(self._create_info_card("Local IP Address", local_ip))
         except:
-            layout.addWidget(self._create_info_card("🌐", "Local IP Address", "N/A"))
+            layout.addWidget(self._create_info_card("Local IP Address", "N/A"))
         
         # Network interfaces
         net_if = psutil.net_if_addrs()
@@ -740,15 +734,15 @@ class SystemPropertiesDialog(QDialog):
             if name.startswith(('Ethernet', 'Wi-Fi', 'eth', 'wlan', 'en')):
                 for addr in addrs:
                     if addr.family == socket.AF_INET:
-                        layout.addWidget(self._create_info_card("📡", name, addr.address))
+                        layout.addWidget(self._create_info_card(name, addr.address))
                         break
         
         # Network IO
         net_io = psutil.net_io_counters()
         sent_gb = net_io.bytes_sent / (1024**3)
         recv_gb = net_io.bytes_recv / (1024**3)
-        layout.addWidget(self._create_info_card("📤", "Data Sent (Session)", f"{sent_gb:.2f} GB"))
-        layout.addWidget(self._create_info_card("📥", "Data Received (Session)", f"{recv_gb:.2f} GB"))
+        layout.addWidget(self._create_info_card("Data Sent (Session)", f"{sent_gb:.2f} GB"))
+        layout.addWidget(self._create_info_card("Data Received (Session)", f"{recv_gb:.2f} GB"))
         
         layout.addStretch()
         scroll.setWidget(widget)
@@ -773,9 +767,9 @@ class SystemPropertiesDialog(QDialog):
                 free_gb = usage.free / (1024**3)
                 used_percent = int(usage.percent)
                 
-                layout.addWidget(self._create_info_card("💾", f"Drive {partition.device}", 
+                layout.addWidget(self._create_info_card(f"Drive {partition.device}",
                     f"{partition.fstype} - {total_gb:.0f} GB total"))
-                layout.addWidget(self._create_progress_card("📊", f"Usage ({free_gb:.0f} GB free)", used_percent))
+                layout.addWidget(self._create_progress_card(f"Usage ({free_gb:.0f} GB free)", used_percent))
             except:
                 continue
         
@@ -784,8 +778,8 @@ class SystemPropertiesDialog(QDialog):
             disk_io = psutil.disk_io_counters()
             read_gb = disk_io.read_bytes / (1024**3)
             write_gb = disk_io.write_bytes / (1024**3)
-            layout.addWidget(self._create_info_card("📖", "Disk Read (Session)", f"{read_gb:.2f} GB"))
-            layout.addWidget(self._create_info_card("✏️", "Disk Write (Session)", f"{write_gb:.2f} GB"))
+            layout.addWidget(self._create_info_card("Disk Read (Session)", f"{read_gb:.2f} GB"))
+            layout.addWidget(self._create_info_card("Disk Write (Session)", f"{write_gb:.2f} GB"))
         except:
             pass
         
@@ -805,7 +799,7 @@ class SystemPropertiesDialog(QDialog):
         
         # Process count
         process_count = len(psutil.pids())
-        layout.addWidget(self._create_info_card("📊", "Total Processes", str(process_count)))
+        layout.addWidget(self._create_info_card("Total Processes", str(process_count)))
         
         # Top 5 CPU processes
         processes = self.process_rows
@@ -816,7 +810,7 @@ class SystemPropertiesDialog(QDialog):
         layout.addWidget(QLabel("Top CPU Processes (% of machine)"))
         for p in top_cpu:
             if p.get('cpu_percent', 0) > 0:
-                layout.addWidget(self._create_info_card("⚡", p.get('name', 'Unknown')[:25], 
+                layout.addWidget(self._create_info_card(p.get('name', 'Unknown')[:25],
                     f"CPU: {p.get('cpu_percent', 0):.1f}%"))
         
         # Sort by Memory
@@ -824,7 +818,7 @@ class SystemPropertiesDialog(QDialog):
         layout.addWidget(QLabel("Top Memory Processes"))
         for p in top_mem:
             if p.get('memory_percent', 0) > 0:
-                layout.addWidget(self._create_info_card("📈", p.get('name', 'Unknown')[:25], 
+                layout.addWidget(self._create_info_card(p.get('name', 'Unknown')[:25],
                     f"RAM: {p.get('memory_percent', 0):.1f}%"))
         
         layout.addStretch()

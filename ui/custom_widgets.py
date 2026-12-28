@@ -314,33 +314,13 @@ class CircularProgress(QWidget):
 class StatCard(ModernCard):
     """Statistic card widget with Intel dark theme styling"""
     
-    def __init__(self, icon="📊", title="", value="--", unit="", parent=None):
+    def __init__(self, icon="", title="", value="--", unit="", parent=None):
         super().__init__(parent)
         
         # Main horizontal layout: Icon | Content
         main_layout = QHBoxLayout()
         main_layout.setContentsMargins(14, 12, 14, 12)
         main_layout.setSpacing(14)
-        
-        # Left: Icon container (Intel dark style)
-        icon_container = QFrame()
-        icon_container.setFixedSize(56, 56)
-        icon_container.setStyleSheet("""
-            QFrame {
-                background-color: rgba(0, 200, 255, 0.1);
-                border-radius: 12px;
-                border: 1px solid rgba(0, 200, 255, 0.2);
-            }
-        """)
-        icon_layout = QVBoxLayout(icon_container)
-        icon_layout.setContentsMargins(0, 0, 0, 0)
-        
-        self.icon_label = QLabel(icon)
-        self.icon_label.setFont(QFont("Segoe UI Emoji", 24))
-        self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon_layout.addWidget(self.icon_label)
-        
-        icon_container.hide()
         
         # Right: Content area
         content_layout = QVBoxLayout()
@@ -390,9 +370,6 @@ class StatCard(ModernCard):
             self._unit = unit
         self._update_value_display()
     
-    def setIcon(self, icon):
-        """Update the icon"""
-        self.icon_label.setText(icon)
 
 class ModernProgressBar(QProgressBar):
     """Modern styled progress bar with Intel dark theme"""

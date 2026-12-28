@@ -25,6 +25,7 @@ class BatteryHealth:
         self.history_file = Path.home() / ".battery_optimizer" / "battery_history.json"
         self.history_file.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self.generation = 0
         self.history = {"records": [], "cycles": 0}
         self.repository = None
         try:
@@ -44,6 +45,7 @@ class BatteryHealth:
                 conn.execute("DELETE FROM battery_states")
                 conn.execute("DELETE FROM health_metrics")
                 conn.execute("DELETE FROM predictions")
+            self.generation += 1
             self.history["records"].clear()
 
     def get_battery_info(self):
@@ -115,33 +117,36 @@ class BatteryHealth:
             logger.warning("Windows battery report unavailable: %s", e)
             return {}
     
-    def record_battery_state(self, info=None):
+    def record_battery_state(self, info=None, generation=None):
+        from src.insights import local_time
         info = info or self.get_battery_info()
         if not info:
             return
         with self._lock:
+            if generation is not None and self.generation != generation:
+                return
             records = self.history["records"]
+            stamp = local_time(info["timestamp"])
             if records:
                 previous = records[-1]
-                elapsed = datetime.fromisoformat(info["timestamp"]) - datetime.fromisoformat(previous["timestamp"])
-                if elapsed.total_seconds() < 300 and all(previous[k] == info[k] for k in ("percent", "power_plugged")) and previous.get("power_plan") == info.get("power_plan"):
+                elapsed = stamp - local_time(previous["timestamp"])
+                fields = ("percent", "power_plugged", "power_plan")
+                if 0 <= elapsed.total_seconds() < 300 and all(previous.get(k) == info.get(k) for k in fields):
                     return
-            if self.repository:
-                try:
-                    self.repository.save_record(info)
-                    if info.get("health_percent") is not None:
-                        from src.domain.entities import HealthMetrics
-                        from src.infrastructure.database import SQLiteHealthRepository
-                        health = SQLiteHealthRepository(self.repository.db)
-                        previous = health.get_latest_metrics()
-                        if not previous or previous.timestamp.date() != datetime.now().date() or (
-                                previous.full_charge_capacity != info["full_charge_capacity"] or
-                                previous.cycle_count != info.get("cycle_count")):
-                            health.save_metrics(HealthMetrics(info["design_capacity"], info["full_charge_capacity"],
-                                info.get("cycle_count"), info["health_percent"], round(100 - info["health_percent"], 1)))
-                except Exception:
-                    logger.exception("Could not persist sample")
-            records.append(info)
+            if not self.repository:
+                raise RuntimeError("Local history unavailable")
+            with self.repository.db.get_connection() as conn:
+                conn.execute("PRAGMA busy_timeout=150")
+                self.repository.save_record(info, conn)
+                if info.get("health_percent") is not None:
+                    prev = conn.execute("SELECT * FROM health_metrics ORDER BY timestamp DESC LIMIT 1").fetchone()
+                    if not prev or local_time(prev["timestamp"]).date() != stamp.date() or any(
+                            prev[k] != info.get(k) for k in ("design_capacity","full_charge_capacity","cycle_count")):
+                        conn.execute("""INSERT INTO health_metrics
+                            (design_capacity,full_charge_capacity,cycle_count,health_percent,wear_level,timestamp)
+                            VALUES(?,?,?,?,?,?)""", (info["design_capacity"], info["full_charge_capacity"],
+                            info.get("cycle_count"), info["health_percent"], round(100-info["health_percent"],1),stamp.isoformat()))
+            records.append(dict(info))
             del records[:-500]
 
     def get_health_metrics(self, info=None):
@@ -227,7 +232,7 @@ class BatteryHealth:
         """Get smart charging recommendations"""
         info = self.get_battery_info()
         if not info:
-            return "⚠️ Battery status not available"
+            return "Battery status not available"
         
         percent = info.get("percent", 0)
         is_charging = info.get("power_plugged", False)
@@ -235,18 +240,18 @@ class BatteryHealth:
         
         if is_charging:
             if percent >= 100:
-                return "🔋 Battery is fully charged. You can unplug the charger."
+                return "Battery is fully charged. You can unplug the charger."
             elif percent >= 80:
-                return "⚡ Battery is above 80%. Consider unplugging to extend battery lifespan."
+                return "Battery is above 80%. Consider unplugging to extend battery lifespan."
             else:
-                return f"🔌 Charging... ({percent}%). Optimal to unplug at 80%."
+                return f"Charging... ({percent}%). Optimal to unplug at 80%."
         else:
             if percent <= 20:
-                return "⚠️ Battery is low! Please plug in the charger."
+                return "Battery is low! Please plug in the charger."
             elif percent <= 40:
-                return f"🔋 Battery at {percent}%. Consider charging soon."
+                return f"Battery at {percent}%. Consider charging soon."
             else:
-                return f"✅ Battery at {percent}%. No need to charge yet."
+                return f"Battery at {percent}%. No need to charge yet."
     
     def export_report(self, filepath):
         """Export battery health report"""

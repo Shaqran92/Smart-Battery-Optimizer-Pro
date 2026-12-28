@@ -164,56 +164,54 @@ class SimpleMLPredictor(MLPredictor):
         avg_temp = usage.get("avg_temperature", 30)
         if avg_temp > 45:
             risks.append(
-                "⚠️ Critical: Laptop running very hot! Clean vents, use cooling pad, avoid soft surfaces"
+                "Critical: Laptop running very hot! Clean vents, use cooling pad, avoid soft surfaces"
             )
         elif avg_temp > 40:
             risks.append(
-                "🌡️ High temperature detected - Consider reducing CPU-intensive tasks"
+                "High temperature detected - Consider reducing CPU-intensive tasks"
             )
 
         avg_charge = usage.get("avg_charge_level", 60)
         if avg_charge > 90:
             risks.append(
-                "💡 Tip: Avoid keeping battery at 100%. Unplug at 80% to extend lifespan by 30%"
+                "Tip: Avoid keeping battery at 100%. Unplug at 80% to extend lifespan by 30%"
             )
         elif avg_charge > 85:
-            risks.append(
-                "📊 Charging to 100% frequently. Consider using 80% charge limit"
-            )
+            risks.append("Charging to 100% frequently. Consider using 80% charge limit")
 
         cycles_per_day = usage.get("charge_cycles_per_day", 1)
         if cycles_per_day > 3:
             risks.append(
-                "🔌 High charge frequency - Use battery saver mode to reduce cycles"
+                "High charge frequency - Use battery saver mode to reduce cycles"
             )
         elif cycles_per_day > 2:
             risks.append(
-                "📉 Multiple charge cycles daily - Consider keeping plugged in during intensive work"
+                "Multiple charge cycles daily - Consider keeping plugged in during intensive work"
             )
 
         if health < 70:
             risks.append(
-                "🔋 Battery degraded significantly - Consider replacement within 6 months"
+                "Battery degraded significantly - Consider replacement within 6 months"
             )
         elif health < 75:
-            risks.append("⚡ Battery showing wear - Avoid deep discharges below 20%")
+            risks.append("Battery showing wear - Avoid deep discharges below 20%")
         elif health < 80:
             risks.append(
-                "📱 Battery at 80% health threshold - Optimize charging habits now"
+                "Battery at 80% health threshold - Optimize charging habits now"
             )
 
         # Add positive reinforcement
         if not risks:
             if health >= 90:
                 risks.append(
-                    "✅ Excellent! Battery in great condition with healthy usage patterns"
+                    "Excellent! Battery in great condition with healthy usage patterns"
                 )
             elif avg_charge <= 80 and cycles_per_day <= 1:
                 risks.append(
-                    "👍 Good charging habits! Keeping battery between 20-80% extends life"
+                    "Good charging habits! Keeping battery between 20-80% extends life"
                 )
 
-        return risks if risks else ["✅ No major risk factors - Keep up good habits!"]
+        return risks if risks else ["No major risk factors - Keep up good habits!"]
 
     def detect_anomaly(self, state: BatteryState) -> str | None:
         """
@@ -375,7 +373,7 @@ class EnergyScoreCalculator:
         scores["health"] = round(health_score)
         if health_pct < 80:
             recommendations.append(
-                "🔋 Battery health below 80%. Consider calibration or replacement."
+                "Battery health below 80%. Consider calibration or replacement."
             )
 
         # 2. Temperature Score (20%) - Optimal is 20-30°C
@@ -394,7 +392,7 @@ class EnergyScoreCalculator:
         scores["temperature"] = round(temp_score)
         if temp > 38:
             recommendations.append(
-                "🌡️ High temperature detected. Improve ventilation and reduce load."
+                "High temperature detected. Improve ventilation and reduce load."
             )
 
         # 3. Charging Habits Score (25%)
@@ -417,11 +415,11 @@ class EnergyScoreCalculator:
         scores["charging_habits"] = round(max(0, charge_score))
         if avg_charge > 85:
             recommendations.append(
-                "⚡ Avoid keeping battery above 80%. Unplug at 80% for longevity."
+                "Avoid keeping battery above 80%. Unplug at 80% for longevity."
             )
         if deep_discharges > 5:
             recommendations.append(
-                "⬇️ Avoid deep discharges below 20%. Charge before hitting 20%."
+                "⬇Avoid deep discharges below 20%. Charge before hitting 20%."
             )
 
         # 4. Discharge Pattern Score (15%)
@@ -438,7 +436,7 @@ class EnergyScoreCalculator:
         scores["discharge_pattern"] = round(discharge_score)
         if avg_discharge > 20:
             recommendations.append(
-                "📊 High power usage. Close unused apps and reduce brightness."
+                "High power usage. Close unused apps and reduce brightness."
             )
 
         # 5. Idle Efficiency Score (15%)
@@ -455,7 +453,7 @@ class EnergyScoreCalculator:
         scores["idle_efficiency"] = round(idle_score)
         if idle_drain > 1.5:
             recommendations.append(
-                "💤 High idle drain. Check background processes and disable unnecessary services."
+                "High idle drain. Check background processes and disable unnecessary services."
             )
 
         # Only include categories supported by observations in the weighted mean.
@@ -482,7 +480,7 @@ class EnergyScoreCalculator:
         # Add positive feedback if score is good
         if total_score >= 85 and not recommendations:
             recommendations.append(
-                "✅ Excellent battery management! Keep up the good habits."
+                "Excellent battery management! Keep up the good habits."
             )
 
         return {

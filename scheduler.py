@@ -36,6 +36,7 @@ class TaskScheduler(QObject):
     
     def check_tasks(self):
         """Check if any tasks should be triggered"""
+        self.tasks = config.get("scheduler", "tasks", default=[])
         now = datetime.now()
         current_time = now.time()
         current_weekday = now.weekday()
@@ -88,17 +89,13 @@ class TaskScheduler(QObject):
     
     def remove_task(self, name):
         """Remove a scheduled task"""
-        self.tasks = [t for t in self.tasks if t["id"] != name]
-        self.save_tasks()
+        self.save_tasks([t for t in self.tasks if t["id"] != name])
         logger.info(f"Removed scheduled task: {name}")
     
     def toggle_task(self, name, enabled):
         """Enable or disable a task"""
-        for task in self.tasks:
-            if task["id"] == name:
-                task["enabled"] = enabled
-                break
-        self.save_tasks()
+        self.save_tasks([dict(task, enabled=enabled) if task["id"] == name else task
+                         for task in self.tasks])
     
     def save_tasks(self, tasks=None):
         """Save tasks to config"""

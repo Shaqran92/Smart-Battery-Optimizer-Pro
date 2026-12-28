@@ -48,13 +48,13 @@ class PatternLearner:
             apps = data.get("active_apps", [])
             
             # Record hourly pattern
-            if len(self._hourly_usage[hour]) > 200:
-                self._hourly_usage[hour] = self._hourly_usage[hour][-200:]
+            if len(self._hourly_usage[hour]) >= 200:
+                self._hourly_usage[hour] = self._hourly_usage[hour][-199:]
             self._hourly_usage[hour].append(cpu)
             
             # Record daily pattern
-            if len(self._daily_usage[weekday]) > 500:
-                self._daily_usage[weekday] = self._daily_usage[weekday][-500:]
+            if len(self._daily_usage[weekday]) >= 500:
+                self._daily_usage[weekday] = self._daily_usage[weekday][-499:]
             self._daily_usage[weekday].append(battery)
             
             # Record app usage

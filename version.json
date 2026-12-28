@@ -1,4 +1,4 @@
 {
-  "version": "4.1.1",
-  "changelog": "Consistent CPU measurements, clearer battery reports, profile editing, accessible navigation and reviewed Windows changes."
+  "version": "5.0.0",
+  "changelog": "Session analysis, plan comparisons, health passport, recovery journal and monitoring-only mode."
 }

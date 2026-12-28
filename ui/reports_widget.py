@@ -43,15 +43,7 @@ class ReportsWidget(QWidget):
         layout.setSpacing(16)
 
         # Header
-        header = QLabel("Reports & Export")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        layout.addWidget(header)
 
-        subtitle = QLabel("Generate, view, and export battery health and performance reports")
-        subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
-        subtitle.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; background: transparent;")
-        layout.addWidget(subtitle)
 
         # Generate buttons
         gen_card = ModernCard()
@@ -258,24 +250,33 @@ class ReportsWidget(QWidget):
                 QMessageBox.warning(self, "Diagnostics", str(error))
 
     def generate_weekly_report(self):
+        from operations import atomic_text
+        from utils.thread_pool import thread_pool
         now = datetime.now()
-        try:
-            repository = self.window().battery_health.repository
-            if repository is None:
-                raise RuntimeError("History unavailable")
-            days = repository.weekly_summary(now)
-            if not days:
-                self.preview_text.setPlainText("No battery samples in the last seven days.")
+        health = self.window().battery_health
+        if not health.repository:
+            QMessageBox.warning(self,"Report unavailable","No battery history")
+            return
+        generation = health.generation
+        self.preview_text.setPlainText("Preparing seven calendar days…")
+
+        def done(days):
+            if generation != health.generation:
                 return
             data = {"generated_at": now.isoformat(), "period_days": 7, "daily_samples": days}
             self.preview_text.setPlainText("Weekly battery summary\n" + "\n".join(
-                f"{row['day']}   {row['minimum']}–{row['maximum']}%   Mean {row['average']}% ({row['samples']} samples)" for row in days))
+                f"{row['day']}   {row['minimum']}–{row['maximum']}%   Sample mean {row['average']}% ({row['samples']} samples)" for row in days))
             filename = now.strftime("weekly_%Y%m%d_%H%M%S.json")
-            (self.reports_dir / filename).write_text(json.dumps(data, indent=2), encoding="utf-8")
+            try:
+                atomic_text(self.reports_dir / filename,json.dumps(data,indent=2))
+            except OSError as error:
+                QMessageBox.warning(self,"Report unavailable",str(error))
+                return
             self.preview_text.append(f"Saved to {self.reports_dir / filename}")
             self._refresh_report_list()
-        except Exception as error:
-            QMessageBox.warning(self, "Report unavailable", str(error))
+
+        thread_pool.run_async(health.repository.weekly_summary,now,on_result=done,
+            on_error=lambda msg:QMessageBox.warning(self,"Report unavailable",msg))
 
     def export_all_json(self):
         data = self._get_battery_data()
@@ -283,7 +284,12 @@ class ReportsWidget(QWidget):
             self, "Export JSON", str(Path.home() / "battery_export.json"), "JSON Files (*.json)"
         )
         if filepath:
-            Path(filepath).write_text(json.dumps(data, indent=2))
+            try:
+                from operations import atomic_text
+                atomic_text(filepath,json.dumps(data,indent=2))
+            except OSError as error:
+                QMessageBox.warning(self,"Export failed",str(error))
+                return
             QMessageBox.information(self, "Export Complete", f"Data exported to:\n{filepath}")
 
     def export_csv(self):
@@ -293,7 +299,10 @@ class ReportsWidget(QWidget):
         )
         if filepath:
             data = self._get_battery_data()
-            with open(filepath, 'w', newline='', encoding="utf-8-sig") as f:
+            from operations import atomic_text
+            import io
+            try:
+                f = io.StringIO(newline="")
                 writer = csv.writer(f)
                 writer.writerow(["Metric", "Value"])
                 writer.writerow(["generated_at", data["generated_at"]])
@@ -301,6 +310,10 @@ class ReportsWidget(QWidget):
                     writer.writerow([f"battery_{key}", val])
                 for key, val in data.get("system", {}).items():
                     writer.writerow([f"system_{key}", val])
+                atomic_text(filepath,f.getvalue(),"utf-8-sig")
+            except OSError as error:
+                QMessageBox.warning(self,"Export failed",str(error))
+                return
             QMessageBox.information(self, "Export Complete", f"CSV exported to:\n{filepath}")
 
     def _format_health_report(self, data):

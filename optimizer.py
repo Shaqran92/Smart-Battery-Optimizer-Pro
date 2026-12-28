@@ -143,24 +143,25 @@ class BatteryOptimizer(QObject):
         except Exception as e:
             logger.debug(f"WMI brightness failed: {e}")
         
-        # Method 3: Try powercfg method (power plan brightness)
-        try:
-            for mode in ("/setdcvalueindex", "/setacvalueindex"):
-                subprocess.run(["powercfg", mode, "SCHEME_CURRENT", "7516b95f-f776-4464-8c53-06167f40cc99",
-                                "f1fbfde2-a960-4165-9f88-50667911ce96", str(brightness)],
-                               check=True, timeout=5, creationflags=CREATE_NO_WINDOW)
-            subprocess.run(["powercfg", "/setactive", "SCHEME_CURRENT"], check=True, timeout=5,
-                           creationflags=CREATE_NO_WINDOW)
-            ac, dc = self.power_indices("7516b95f-f776-4464-8c53-06167f40cc99", "f1fbfde2-a960-4165-9f88-50667911ce96")
-            if (ac, dc) != (brightness, brightness):
-                raise RuntimeError("Brightness plan values did not match")
-            logger.info("Verified brightness policy, physical brightness unavailable")
-            return True
-        except Exception as e:
-            logger.error(f"All brightness methods failed: {e}")
-            self.error_occurred.emit("Brightness control not available on this device")
+        # Only use policy fallback after capturing both original values.
+        snapshot = getattr(self, "brightness_policy", None)
+        if snapshot and self.active_plan() == snapshot[0]:
+            return self.set_display_policy(snapshot[0], brightness, brightness)
+        self.error_occurred.emit("Brightness unavailable. No display policy changed.")
+        return False
+
+    def set_display_policy(self, plan, ac, dc):
+        import uuid
+        plan = str(uuid.UUID(plan))
+        if any(type(v) is not int or not 0 <= v <= 100 for v in (ac,dc)):
             return False
-    
+        for flag,value in (("/setdcvalueindex",dc),("/setacvalueindex",ac)):
+            subprocess.run(["powercfg",flag,plan,"7516b95f-f776-4464-8c53-06167f40cc99","f1fbfde2-a960-4165-9f88-50667911ce96",str(value)],
+                check=True,timeout=5,creationflags=CREATE_NO_WINDOW)
+        if self.active_plan() == plan:
+            subprocess.run(["powercfg","/setactive",plan],check=True,timeout=5,creationflags=CREATE_NO_WINDOW)
+        return self.power_indices("7516b95f-f776-4464-8c53-06167f40cc99","f1fbfde2-a960-4165-9f88-50667911ce96",plan) == (ac,dc)
+
     def set_volume_level(self, level=50):
         """Set system volume level (Windows only)"""
         if type(level) is not int or not 0 <= level <= 100:

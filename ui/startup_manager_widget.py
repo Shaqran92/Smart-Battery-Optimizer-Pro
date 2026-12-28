@@ -40,19 +40,7 @@ class StartupManagerWidget(QWidget):
         layout.setSpacing(16)
 
         # Header
-        header = QLabel("Startup Manager")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        layout.addWidget(header)
 
-        subtitle = QLabel(
-            "Manage applications that launch at startup. "
-            "Fewer startup apps improve boot time and save battery."
-        )
-        subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
-        subtitle.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; background: transparent;")
-        subtitle.setWordWrap(True)
-        layout.addWidget(subtitle)
 
         # Summary card
         self.summary_card = ModernCard()
@@ -153,7 +141,8 @@ class StartupManagerWidget(QWidget):
             return
         from utils.thread_pool import thread_pool
         self.query_pending = True
-        self.stat_total.setText("Loading…")
+        if not self.startup_items:
+            self.stat_total.setText("Loading…")
         thread_pool.run_async(self.query_items, on_result=self.show_items, on_error=self.query_error,
                               on_complete=lambda: setattr(self, "query_pending", False))
 
@@ -166,6 +155,9 @@ class StartupManagerWidget(QWidget):
         return [data] if isinstance(data, dict) else data
 
     def show_items(self, data):
+        if data and not self.query_failed and data==getattr(self,"last_query",None):
+            return
+        self.last_query=data
         self.query_failed = False
         self.startup_items = []
         seen = set()
@@ -211,7 +203,7 @@ class StartupManagerWidget(QWidget):
             impact_item.setForeground(QColor(impact_colors.get(item["impact"], Colors.TEXT_SECONDARY)))
             self.table.setItem(i, 2, impact_item)
 
-            status_item = QTableWidgetItem("Enabled" if item["enabled"] else "⏸️ Disabled")
+            status_item = QTableWidgetItem("Enabled" if item["enabled"] else "Disabled")
             self.table.setItem(i, 3, status_item)
 
             if item["impact"] == "High":

@@ -82,7 +82,8 @@ class PredictionResponse(BaseModel):
     months_to_80_percent: float | None
     months_to_50_percent: float | None
     yearly_degradation_rate: float
-    confidence: float
+    confidence: float | None = None
+    basis: str = "Heuristic estimate; no calibrated probability"
 
 
 class EnergyScoreResponse(BaseModel):
@@ -178,7 +179,7 @@ async def get_battery_status(service: Annotated[dict, Depends(get_battery_servic
 
         # Format time remaining
         time_remaining = None
-        if battery.secsleft and battery.secsleft > 0:
+        if not battery.power_plugged and battery.secsleft and battery.secsleft > 0:
             hours, remainder = divmod(battery.secsleft, 3600)
             minutes, _ = divmod(remainder, 60)
             time_remaining = f"{int(hours)}h {int(minutes)}m"
@@ -228,7 +229,7 @@ async def predict_health(request: PredictionRequest):
             months_to_80_percent=result.get("months_to_80"),
             months_to_50_percent=result.get("months_to_50"),
             yearly_degradation_rate=result.get("yearly_degradation_rate", 0),
-            confidence=result.get("confidence", 0),
+            confidence=None,
         )
     except HTTPException:
         raise
@@ -237,9 +238,39 @@ async def predict_health(request: PredictionRequest):
 
 
 @app.get("/api/v1/energy-score", response_model=EnergyScoreResponse, tags=["AI/ML"])
-async def get_energy_score():
+def get_energy_score():
     """Get energy efficiency score"""
-    raise HTTPException(503, "Insufficient measured history")
+    from src.infrastructure.database import SQLiteHealthRepository
+    from src.infrastructure.ml.health_predictor import EnergyScoreCalculator
+
+    db = history_store()
+    health = SQLiteHealthRepository(db).get_latest_metrics()
+    rows = db.fetch_all(
+        "SELECT percent FROM battery_states ORDER BY timestamp DESC LIMIT 50"
+    )
+    if health is None or len(rows) < 4:
+        raise HTTPException(503, "Insufficient measured history")
+    return EnergyScoreCalculator().calculate_score(
+        health, {"avg_charge_level": sum(row["percent"] for row in rows) / len(rows)}
+    )
+
+
+@app.get("/api/v1/sessions", tags=["History"])
+def session_history(days: int = Query(30, ge=1, le=365)):
+    from src.session_report import build_report
+
+    return build_report(history_store(), days)
+
+
+@app.get("/ready", tags=["Health"])
+def ready():
+    db = history_store()
+    latest = db.fetch_one(
+        "SELECT timestamp FROM battery_states ORDER BY timestamp DESC LIMIT 1"
+    )
+    if not latest:
+        raise HTTPException(503, "Waiting for first reading")
+    return {"latest_sample": latest["timestamp"]}
 
 
 @app.post(

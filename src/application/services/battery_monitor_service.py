@@ -165,16 +165,20 @@ class BatteryMonitorService:
                 )
 
             # High battery notification (for battery longevity)
-            if (state.is_charging and state.percent >= self.high_threshold) and (
+            if (
+                state.is_charging
+                and state.percent < 100
+                and state.percent >= self.high_threshold
+            ) and (
                 not self._last_state or self._last_state.percent < self.high_threshold
             ):
                 self.notification_gateway.send_notification(
-                    "Battery at 80%",
+                    f"Battery at {self.high_threshold}%",
                     "Consider unplugging to extend battery lifespan.",
                 )
 
             # Full battery notification
-            if (state.is_charging and state.percent >= 100) and (
+            if (state.power_plugged and state.percent >= 100) and (
                 not self._last_state or self._last_state.percent < 100
             ):
                 self.notification_gateway.send_notification(

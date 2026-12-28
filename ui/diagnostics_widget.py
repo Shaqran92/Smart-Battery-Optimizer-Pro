@@ -116,15 +116,7 @@ class DiagnosticsWidget(QWidget):
         layout.setSpacing(16)
 
         # Header
-        header = QLabel("Diagnostics & Troubleshooting")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        layout.addWidget(header)
 
-        subtitle = QLabel("Run system health checks, view logs, and troubleshoot common issues")
-        subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
-        subtitle.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; background: transparent;")
-        layout.addWidget(subtitle)
 
         # Tabs
         tabs = QTabWidget()
@@ -176,7 +168,7 @@ class DiagnosticsWidget(QWidget):
         layout.setSpacing(12)
 
         btn_row = QHBoxLayout()
-        run_btn = AnimatedButton("▶ Run Full Diagnostic")
+        run_btn = AnimatedButton("Run Full Diagnostic")
         run_btn.setFixedHeight(38)
         run_btn.clicked.connect(self.run_diagnostics)
         btn_row.addWidget(run_btn)

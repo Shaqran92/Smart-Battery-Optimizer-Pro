@@ -60,10 +60,6 @@ class BatteryHealthWidget(QWidget):
         main_layout.setContentsMargins(20, 20, 20, 20)
         main_layout.setSpacing(20)
         
-        # Header
-        header = self.create_header()
-        main_layout.addWidget(header)
-        
         # Health metrics
         metrics = self.create_metrics_section()
         main_layout.addLayout(metrics)
@@ -86,26 +82,6 @@ class BatteryHealthWidget(QWidget):
         outer_layout.addWidget(scroll)
         self.setLayout(outer_layout)
     
-    def create_header(self):
-        """Create header"""
-        card = ModernCard()
-        layout = QVBoxLayout()
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(6)
-        
-        title = QLabel("Battery Health Monitor")
-        title.setFont(QFont("Segoe UI", 18, QFont.Weight.Bold))
-        title.setStyleSheet("color: #00b4d8; background: transparent;")
-        layout.addWidget(title)
-        
-        desc = QLabel("Monitor your battery's health, capacity, and usage history")
-        desc.setFont(QFont("Segoe UI", 10))
-        desc.setStyleSheet("color: #94a3b8; background: transparent;")
-        layout.addWidget(desc)
-        
-        card.setLayout(layout)
-        return card
-    
     def create_metrics_section(self):
         """Create health metrics section with consistent card sizing"""
         grid = QGridLayout()
@@ -116,42 +92,42 @@ class BatteryHealthWidget(QWidget):
             grid.setColumnStretch(col, 1)
         
         # Health percentage
-        self.health_card = StatCard("❤️", "Battery Health", "100", "%")
+        self.health_card = StatCard("", "Battery Health", "100", "%")
         self.health_card.setMinimumHeight(85)
         grid.addWidget(self.health_card, 0, 0)
         
         # Design capacity
-        self.design_capacity_card = StatCard("⚡", "Design Capacity", "0", "mWh")
+        self.design_capacity_card = StatCard("", "Design Capacity", "0", "mWh")
         self.design_capacity_card.setMinimumHeight(85)
         grid.addWidget(self.design_capacity_card, 0, 1)
         
         # Full charge capacity
-        self.full_capacity_card = StatCard("🔋", "Full Charge", "0", "mWh")
+        self.full_capacity_card = StatCard("", "Full Charge", "0", "mWh")
         self.full_capacity_card.setMinimumHeight(85)
         grid.addWidget(self.full_capacity_card, 0, 2)
         
         # Cycle count
-        self.cycle_card = StatCard("🔄", "Firmware cycles", "0", "cycles")
+        self.cycle_card = StatCard("", "Firmware cycles", "0", "cycles")
         self.cycle_card.setMinimumHeight(85)
         grid.addWidget(self.cycle_card, 0, 3)
         
         # Wear level
-        self.wear_card = StatCard("📉", "Wear Level", "0", "%")
+        self.wear_card = StatCard("", "Wear Level", "0", "%")
         self.wear_card.setMinimumHeight(85)
         grid.addWidget(self.wear_card, 1, 0)
         
         # Charge rate
-        self.charge_rate_card = StatCard("🔌", "Charge Rate", "0", "W")
+        self.charge_rate_card = StatCard("", "Charge Rate", "0", "W")
         self.charge_rate_card.setMinimumHeight(85)
         grid.addWidget(self.charge_rate_card, 1, 1)
         
         # Discharge rate
-        self.discharge_rate_card = StatCard("📊", "Estimated discharge", "0", "W")
+        self.discharge_rate_card = StatCard("", "Estimated discharge", "0", "W")
         self.discharge_rate_card.setMinimumHeight(85)
         grid.addWidget(self.discharge_rate_card, 1, 2)
         
         # Temperature
-        self.temp_card = StatCard("🌡️", "Temperature", "N/A", "°C")
+        self.temp_card = StatCard("", "Temperature", "N/A", "°C")
         self.temp_card.setMinimumHeight(85)
         grid.addWidget(self.temp_card, 1, 3)
         
@@ -259,10 +235,6 @@ class BatteryHealthWidget(QWidget):
         msg.setIcon(QMessageBox.Icon.Information)
         msg.setText("Battery Calibration Instructions")
         msg.setInformativeText(
-            "1. Charge battery to 100%\n"
-            "2. Unplug and use until 5%\n"
-            "3. Charge back to 100% without interruption\n"
-            "4. Repeat every 2-3 months\n\n"
-            "This helps recalibrate the battery gauge."
+            "If the charge gauge seems unreliable, consult your laptop manufacturer's diagnostics and calibration instructions for this model. This app does not recalibrate firmware."
         )
         msg.exec()

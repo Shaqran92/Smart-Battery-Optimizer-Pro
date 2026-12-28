@@ -131,10 +131,10 @@ class SystemHealthDashboard(QWidget):
         main_layout.addLayout(score_layout)
         
         # Battery Status Group
-        battery_group = QGroupBox("🔋 Battery Status")
+        battery_group = QGroupBox("Battery Status")
         battery_layout = QVBoxLayout()
         
-        self.battery_indicator = HealthIndicator("Battery Health", "🔋", "%")
+        self.battery_indicator = HealthIndicator("Battery Health", "", "%")
         battery_layout.addWidget(self.battery_indicator)
         
         self.battery_cycle_label = QLabel("Cycles: 250/1000")
@@ -144,19 +144,19 @@ class SystemHealthDashboard(QWidget):
         main_layout.addWidget(battery_group)
         
         # Performance Metrics Group
-        perf_group = QGroupBox("⚡ Performance Metrics")
+        perf_group = QGroupBox("Performance Metrics")
         perf_layout = QGridLayout()
         
-        self.cpu_indicator = HealthIndicator("CPU Usage", "🖥️", "%")
+        self.cpu_indicator = HealthIndicator("CPU Usage", "", "%")
         perf_layout.addWidget(self.cpu_indicator, 0, 0)
         
-        self.memory_indicator = HealthIndicator("Memory Usage", "💾", "%")
+        self.memory_indicator = HealthIndicator("Memory Usage", "", "%")
         perf_layout.addWidget(self.memory_indicator, 0, 1)
         
-        self.disk_indicator = HealthIndicator("Storage Usage", "💿", "%")
+        self.disk_indicator = HealthIndicator("Storage Usage", "", "%")
         perf_layout.addWidget(self.disk_indicator, 1, 0)
         
-        self.temp_indicator = HealthIndicator("CPU Temperature", "🌡️", "°C")
+        self.temp_indicator = HealthIndicator("CPU Temperature", "", "°C")
         self.temp_indicator.threshold_warning = 80
         self.temp_indicator.threshold_critical = 95
         perf_layout.addWidget(self.temp_indicator, 1, 1)
@@ -165,7 +165,7 @@ class SystemHealthDashboard(QWidget):
         main_layout.addWidget(perf_group)
         
         # System Status Details
-        details_group = QGroupBox("📊 System Details")
+        details_group = QGroupBox("System Details")
         details_layout = QVBoxLayout()
         
         self.uptime_label = QLabel("Uptime: 2 days 14 hours")

@@ -230,7 +230,10 @@ class SettingsDialog(QDialog):
         self.refresh_interval_spin = QSpinBox()
         self.refresh_interval_spin.setRange(1, 60)
         self.refresh_interval_spin.setSuffix(" seconds")
-        ui_layout.addRow("Dashboard refresh interval:", self.refresh_interval_spin)
+        ui_layout.addRow("Live data interval:", self.refresh_interval_spin)
+        self.release_checks=QCheckBox("Check GitHub every 6 hours")
+        self.release_checks.setToolTip("Check for stable releases in the background. Downloads require your confirmation.")
+        ui_layout.addRow("Software updates:",self.release_checks)
         
         ui_group.setLayout(ui_layout)
         layout.addWidget(ui_group)
@@ -608,7 +611,8 @@ class SettingsDialog(QDialog):
         self.notif_full_battery_toggle.setChecked(config.get("ui", "notify_full"))
         self.notif_optimization_toggle.setChecked(config.get("ui", "notify_optimization"))
         self.show_notifications_toggle.setChecked(config.get("ui", "show_notifications", default=True))
-        self.refresh_interval_spin.setValue(config.get("ui", "refresh_interval", default=5))
+        self.refresh_interval_spin.setValue(config.get("ui", "refresh_interval", default=3))
+        self.release_checks.setChecked(config.get("ui","release_checks",default=True))
         
         # Logging
         self.log_level_combo.setCurrentText(config.get("logging", "level", default="INFO"))
@@ -650,6 +654,7 @@ class SettingsDialog(QDialog):
         candidate["ui"]["notify_optimization"] = self.notif_optimization_toggle.isChecked()
         candidate["ui"]["show_notifications"] = self.show_notifications_toggle.isChecked()
         candidate["ui"]["refresh_interval"] = self.refresh_interval_spin.value()
+        candidate["ui"]["release_checks"] = self.release_checks.isChecked()
         
         # Logging
         candidate["logging"]["level"] = self.log_level_combo.currentText()

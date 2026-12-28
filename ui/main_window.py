@@ -121,11 +121,6 @@ class ModernSidebar(QWidget):
         header_layout.setContentsMargins(16, 12, 16, 12)
         header_layout.setSpacing(10)
         
-        logo = QLabel("⚡")
-        logo.setFont(QFont("Segoe UI Emoji", 18))
-        logo.setStyleSheet("background: transparent;")
-        logo.hide()
-        
         title_col = QVBoxLayout()
         title_col.setSpacing(0)
         self.title_label = QLabel("Battery Pro")
@@ -176,35 +171,12 @@ class ModernSidebar(QWidget):
         
         # Navigation buttons - grouped sections
         sections = [
-            ("MONITOR", [
-                ("\U0001F3E0", "Home", 0),
-                ("\U0001F4CA", "Power Monitor", 6),
-                ("\U0001F321\uFE0F", "Temperature", 13),
-            ]),
-            ("OPTIMIZE", [
-                ("\u26A1", "Optimize", 1),
-                ("\U0001F50C", "Power Plans", 14),
-                ("\U0001F6E1\uFE0F", "Startup Mgr", 9),
-            ]),
-            ("ANALYZE", [
-                ("\U0001F916", "AI Insights", 5),
-                ("\U0001F4C8", "Analytics", 8),
-                ("\U0001F50B", "Battery Health", 2),
-            ]),
-            ("MANAGE", [
-                ("\U0001F464", "Profiles", 3),
-                ("\U0001F4C5", "Scheduler", 4),
-                ("\u23F1\uFE0F", "Timeline", 7),
-                ("\U0001F4C4", "Reports", 12),
-            ]),
-            ("MORE", [
-                ("\U0001F3C6", "Achievements", 10),
-                ("\U0001F514", "Notifications", 11),
-                ("\U0001F527", "Diagnostics", 15),
-            ]),
+            ("MONITOR", [("Overview",0),("Power monitor",6),("Temperature",13)]),
+            ("BATTERY", [("Battery studio",16),("AI insights",5),("Analytics",8),("Battery health",2)]),
+            ("CONTROLS", [("Optimize",1),("Power plans",14),("Profiles",3),("Scheduler",4),("Startup apps",9)]),
+            ("ACTIVITY", [("Timeline",7),("Notifications",11),("Reports",12),("Diagnostics",15),("Achievements",10)]),
         ]
 
-        nav_items = []
         
         for i, (section_name, items) in enumerate(sections):
             if i > 0:
@@ -219,14 +191,14 @@ class ModernSidebar(QWidget):
                 "letter-spacing: 1.5px;"
             )
             nav_layout.addWidget(section_label)
-            for icon, text, index in items:
-                nav_items.append((icon, text, index))
-                btn = self.create_nav_button(icon, text, index)
+            for text, index in items:
+                btn = self.create_nav_button(text, index)
                 self.buttons.append(btn)
                 nav_layout.addWidget(btn)
         
         nav_layout.addStretch()
         nav_widget.setLayout(nav_layout)
+        self.nav_scroll=scroll
         scroll.setWidget(nav_widget)
         outer_layout.addWidget(scroll, 1)
         
@@ -238,24 +210,24 @@ class ModernSidebar(QWidget):
         outer_layout.addWidget(sep2)
         
         # ── Settings button ─────────────────────
-        settings_btn = self.create_nav_button("\u2699\uFE0F", "Settings", -1)
+        settings_btn = self.create_nav_button("Settings", -1)
         outer_layout.addWidget(settings_btn)
         outer_layout.addSpacing(8)
         
         self.setLayout(outer_layout)
-        self.setFixedWidth(210)
+        self.setFixedWidth(188)
         
         # Apply theme
         self.apply_theme("intel_dark")
     
-    def create_nav_button(self, icon, text, index):
+    def create_nav_button(self, text, index):
         """Create compact navigation button"""
         from PyQt6.QtWidgets import QPushButton
         btn = QPushButton(text)
         btn.setAccessibleName(text)
         btn.setObjectName("NavButton")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setMinimumHeight(36)
+        btn.setMinimumHeight(32)
         btn.index = index
 
         def on_click(event):
@@ -272,12 +244,14 @@ class ModernSidebar(QWidget):
         theme = self.THEMES[self.current_theme]
         for btn in self.buttons:
             active = btn.index == index
+            if active:
+                self.nav_scroll.ensureWidgetVisible(btn,0,6)
             btn.setAccessibleDescription("Current page" if active else "")
             color = theme["active_text"] if active else theme["text"]
             bg = theme["active_bg"] if active else "transparent"
             btn.setStyleSheet(f"""
                 QPushButton {{ text-align:left; padding-left:16px; background:{bg}; color:{color};
-                               border:0; font-size:14px; font-weight:{700 if active else 400}; }}
+                               border:0; border-radius:7px; border-left:3px solid {"#59dfe1" if active else "transparent"}; font-size:14px; font-weight:{700 if active else 400}; }}
                 QPushButton:hover {{ background:{theme['hover']}; }}
                 QPushButton:focus {{ border:2px solid #8adfff; }}
             """)
@@ -315,11 +289,20 @@ class BatteryOptimizerMainWindow(QMainWindow):
         # Initialize components
         self.optimizer = BatteryOptimizer()
         self.battery_health = self.optimizer.battery_health
+        from history_writer import HistoryWriter
+        self.writer = HistoryWriter(self.battery_health, self)
         self.profile_manager = self.optimizer.profile_manager
         self.metrics = {}
         self.last_plugged = None
         self.sampling = False
-        self.saved_settings = {}
+        from operations import Journal, monitoring_only
+        self.journal = Journal()
+        self.readonly = monitoring_only()
+        self.recording_change = False
+        self.trial = None
+        self.trial_timer = QTimer(self)
+        self.trial_timer.timeout.connect(self.check_trial)
+        self.saved_settings = dict(self.journal.entries[-1]["remaining"]) if self.journal.entries else {}
         self.busy = False
         self.closing = False
         self.notification_manager = None  # Set after tray icon
@@ -340,6 +323,7 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.optimization_thread = None
         
         self.scheduled_queue = []
+        self.exit_deadline = 0
         
         # Setup UI
         self.init_ui()
@@ -414,6 +398,8 @@ class BatteryOptimizerMainWindow(QMainWindow):
         """)
         
         # Start monitoring
+        from ui.updates import ReleaseMonitor
+        self.updates = ReleaseMonitor(self)
         self.start_monitoring()
         
         # Apply theme
@@ -505,6 +491,10 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.stacked_widget.addWidget(self.power_plans_widget)      # 14
         self.stacked_widget.addWidget(self.diagnostics_widget)      # 15
         
+        from ui.studio import Studio, toolbar
+        self.studio=Studio(self)
+        self.stacked_widget.addWidget(self.studio)
+        content_layout.addWidget(toolbar(self))
         content_layout.addWidget(self.stacked_widget)
         content_widget.setLayout(content_layout)
         
@@ -525,8 +515,9 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.last_good = None
         self.freshness_timer = QTimer(self)
         self.freshness_timer.timeout.connect(self.update_freshness)
-        self.freshness_timer.start(5000)
-        self.status_bar.showMessage("Start with Dashboard. Review changes in Optimize before applying.", 12000)
+        self.freshness_timer.start(1000)
+        self.page_refresh = QTimer(self)
+        self.page_refresh.timeout.connect(self.refresh_visible_page)
         
         # Set initial page
         self.sidebar.set_active(0)
@@ -546,7 +537,7 @@ class BatteryOptimizerMainWindow(QMainWindow):
         file_menu.addSeparator()
         
         exit_action = QAction("Exit", self)
-        exit_action.triggered.connect(self.close)
+        exit_action.triggered.connect(self.close_application)
         exit_action.setShortcut("Ctrl+Q")
         file_menu.addAction(exit_action)
         
@@ -602,21 +593,27 @@ class BatteryOptimizerMainWindow(QMainWindow):
         docs_action = QAction("Documentation", self)
         docs_action.triggered.connect(lambda: self.open_project_page("#readme"))
         help_menu.addAction(docs_action)
-        self.menuBar().addAction(self.refresh_action)
+        view_menu.addAction(self.refresh_action)
+        refresh_insights = QAction("Refresh insights", self)
+        refresh_insights.triggered.connect(self.refresh_ai_insights)
+        view_menu.addAction(refresh_insights)
         
         help_menu.addSeparator()
         
+        manual_check = QAction("Check for updates",self)
+        manual_check.triggered.connect(lambda:self.updates.request(True))
+        help_menu.addAction(manual_check)
         check_updates_action = QAction("View releases on GitHub", self)
         check_updates_action.triggered.connect(lambda: self.open_project_page("/releases/latest"))
         help_menu.addAction(check_updates_action)
         
         # Properties menu
-        properties_menu = menubar.addMenu("Properties")
+        tools_menu.addSeparator()
         
         system_info_action = QAction("System Information", self)
         system_info_action.triggered.connect(self.show_system_properties)
         system_info_action.setShortcut("Ctrl+I")
-        properties_menu.addAction(system_info_action)
+        tools_menu.addAction(system_info_action)
     
     def open_project_page(self, suffix):
         from PyQt6.QtCore import QUrl
@@ -692,18 +689,29 @@ class BatteryOptimizerMainWindow(QMainWindow):
         else:
             self.sample_status.setText(getattr(self.battery_health, "sample_error", None) or "No battery reading · Retry F5")
 
+        if isinstance(self.writer.failures, int) and (self.writer.failures or self.writer.dropped):
+            self.sample_status.setText(self.sample_status.text() + f" · Storage pending {len(self.writer.queue)} · Dropped {self.writer.dropped}")
+
     def monitor_battery(self):
         if self.sampling or self.closing:
             return
         self.sampling = True
+        generation = self.battery_health.generation
         self.update_freshness()
         def collect():
             started = perf_counter()
             data = self.battery_health.get_battery_info()
+            if data:
+                try:
+                    data["power_plan"] = self.optimizer.active_plan()
+                except Exception:
+                    logger.debug("Plan unavailable", exc_info=True)
             return data, (perf_counter() - started) * 1000
 
         def render(result):
             if self.closing:
+                return
+            if generation != self.battery_health.generation:
                 return
             data, collection_ms = result
             started = perf_counter()
@@ -728,15 +736,13 @@ class BatteryOptimizerMainWindow(QMainWindow):
             self.last_good = datetime.fromisoformat(info["timestamp"])
             self.last_sample = dict(info)
             self.sample_status.setToolTip(f"Last successful reading: {info['percent']}% at {self.last_good:%Y-%m-%d %H:%M:%S}")
-            plan, observed = getattr(self.dashboard_widget, "observed_plan", (None, 0))
-            if plan and time.monotonic() - observed < 90:
-                info = dict(info, power_plan=plan)
-            self.battery_health.record_battery_state(info)
+            cpu_load = psutil.cpu_percent()
+            self.writer.submit(dict(info,cpu_load=cpu_load))
         self.battery_health_widget.update_health_data(self.metrics)
         self.dashboard_widget.metrics = self.metrics
         if self.dashboard_widget.isVisible():
             self.dashboard_widget.update_dashboard()
-        self.analytics_charts_widget.battery_percent = info["percent"] if info else None
+        self.analytics_charts_widget.record_battery(info)
         self.power_monitor_widget.battery_info = info
         if not info:
             self.dashboard_widget.ai_grade_label.setText("—")
@@ -751,7 +757,7 @@ class BatteryOptimizerMainWindow(QMainWindow):
         from analytics_ml import get_ml_analytics
         percent, plugged = info["percent"], info["power_plugged"]
         get_ml_analytics().add_sample({"battery_percent": percent, "is_charging": plugged,
-            "cpu_percent": psutil.cpu_percent(), "temperature": 0,
+            "cpu_percent": cpu_load, "temperature": 0,
             "discharge_rate": self.metrics.get("discharge_rate") or 0})
         self.tray_battery_action.setText(f"{'Plugged in' if plugged else 'Battery'}: {percent}%")
         if self.last_plugged != plugged:
@@ -776,6 +782,8 @@ class BatteryOptimizerMainWindow(QMainWindow):
             self.refresh_ai_insights()
 
     def record_alert(self, title, body):
+        if self.closing:
+            return
         self.add_event("health", title, body)
         if config.get("ui", "notify_sound"):
             from PyQt6.QtWidgets import QApplication
@@ -789,10 +797,18 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.battery_timeline_widget.add_event(TimelineEvent(datetime.now(), kind, title, message))
 
     def clear_history(self):
-        self.battery_health.clear_history()
+        self.writer.clear()
+        self.reports_widget.preview_text.clear()
+        self.studio.workloads.clear()
+        self.studio.costs.clear()
+        self.studio.reset()
+        if self.studio.isVisible():
+            self.studio.refresh()
         self.battery_health_widget.history_chart.update_chart([])
         self.analytics_charts_widget.heatmap.set_data({})
         self.analytics_charts_widget.bat_history.clear()
+        self.analytics_charts_widget.bat_times.clear()
+        self.analytics_charts_widget.last_battery = None
         self.analytics_charts_widget.bat_chart.set_data([], [])
         self.ai_insights_widget.reset_history()
         self.ai_insights_widget.update_trend([])
@@ -820,8 +836,33 @@ class BatteryOptimizerMainWindow(QMainWindow):
             # Resume updates only on the active widget
             self._resume_active_widget(index)
     
+    def refresh_visible_page(self):
+        if not self.isVisible() or self.isMinimized() or self.closing:
+            return
+        index=self.stacked_widget.currentIndex()
+        if index==16 and self.studio.tabs.currentIndex() in (0,1,2,6):
+            self.studio.refresh(background=True)
+        elif index==14:
+            self.power_plans_widget.refresh_plans()
+        elif index==9:
+            self.startup_manager_widget.refresh_list()
+        elif index==5:
+            self.refresh_ai_insights()
+        elif index==8 and not self.analytics_charts_widget.pause.isChecked():
+            self.refresh_heatmap()
+
+    def refresh_heatmap(self):
+        if self.battery_health.repository and not getattr(self,"heatmap_pending",False):
+            self.heatmap_pending=True
+            generation = self.battery_health.generation
+            thread_pool.run_async(self.battery_health.repository.weekly_heatmap, datetime.now(),
+                on_result=lambda rows:self.analytics_charts_widget.heatmap.set_data(rows) if generation==self.battery_health.generation and not self.closing else None,
+                on_complete=lambda:setattr(self,"heatmap_pending",False))
+
     def _pause_widget_updates(self):
         """Pause updates on all widgets for performance"""
+        self.page_refresh.stop()
+        self.dashboard_widget.hardware_timer.stop()
         # Pause dashboard timer
         if hasattr(self, 'dashboard_widget') and hasattr(self.dashboard_widget, 'update_timer'):
             if self.dashboard_widget.update_timer.isActive():
@@ -846,8 +887,11 @@ class BatteryOptimizerMainWindow(QMainWindow):
     
     def _resume_active_widget(self, index):
         """Resume updates on the active widget"""
+        if index in (5,8,9,14,16):
+            self.page_refresh.start({5:15000,8:60000,9:60000,14:30000,16:30000}[index])
         if index == 0 and hasattr(self, 'dashboard_widget'):
             if hasattr(self.dashboard_widget, 'update_timer'):
+                self.dashboard_widget.hardware_timer.start(30000)
                 self.dashboard_widget.refresh_hardware()
                 self.dashboard_widget.update_timer.start(config.get("ui", "refresh_interval") * 1000)
                 if hasattr(self.dashboard_widget, 'update_dashboard'):
@@ -866,8 +910,9 @@ class BatteryOptimizerMainWindow(QMainWindow):
             self.power_monitor_widget.refresh_processes()
         elif index == 8 and hasattr(self, 'analytics_charts_widget'):
             self.analytics_charts_widget.start_updates()
-            if self.battery_health.repository:
-                self.analytics_charts_widget.heatmap.set_data(self.battery_health.repository.weekly_heatmap(datetime.now()))
+            self.refresh_heatmap()
+        elif index == 16:
+            self.studio.refresh()
         elif index == 9:
             self.startup_manager_widget.refresh_list()
         elif index == 14:
@@ -887,7 +932,6 @@ class BatteryOptimizerMainWindow(QMainWindow):
             from analytics_ml import get_ml_analytics
             from datetime import datetime
             
-            self.status_bar.showMessage("Loading AI insights...", 0)
             if self.stacked_widget.currentIndex() == 5:
                 self.ai_insights_widget.load_history(self.battery_health.repository)
             
@@ -923,8 +967,13 @@ class BatteryOptimizerMainWindow(QMainWindow):
 
             if self.stacked_widget.currentIndex() == 5 and not getattr(self, "ai_pending", False):
                 self.ai_pending = True
-                thread_pool.run_async(PowerMonitorWidget.read_processes, on_complete=lambda: setattr(self, "ai_pending", False),
-                                      on_result=lambda rows: self.ai_insights_widget.update_power_apps(rows[:5]))
+                def read_after_paint():
+                    if self.closing or self.stacked_widget.currentIndex()!=5:
+                        self.ai_pending=False
+                        return
+                    thread_pool.run_async(PowerMonitorWidget.read_processes, on_complete=lambda: setattr(self, "ai_pending", False),
+                                          on_result=lambda rows: self.ai_insights_widget.update_power_apps(rows[:5]))
+                QTimer.singleShot(120,read_after_paint)
             if score:
                 self.dashboard_widget.update_ai_badge(score["grade"], score["score"])
             else:
@@ -938,7 +987,8 @@ class BatteryOptimizerMainWindow(QMainWindow):
             if hours is not None:
                 remaining = f"{int(hours)}h {int(hours * 60) % 60}m estimated"
             self.dashboard_widget.update_ml_time(remaining)
-            self.status_bar.showMessage("Insights refreshed", 3000)
+            if self.stacked_widget.currentIndex() == 5:
+                self.status_bar.showMessage("Insights refreshed", 1800)
 
         except Exception as e:
             logger.error(f"Failed to refresh AI insights: {e}")
@@ -946,7 +996,63 @@ class BatteryOptimizerMainWindow(QMainWindow):
             traceback.print_exc()
             self.status_bar.showMessage(f"AI refresh error: {str(e)[:50]}", 5000)
     
+    def blocked(self):
+        if self.readonly:
+            self.status_bar.showMessage("Monitoring only · System changes are disabled", 6000)
+        return self.readonly
+
+    def finish_review(self, status):
+        if self.recording_change:
+            self.recording_change = False
+            try:
+                self.journal.finish(status,self.saved_settings)
+            except OSError as err:
+                self.on_error(str(err))
+            if self.studio.isVisible():
+                self.studio.populate()
+
+    def start_trial(self, guid):
+        from time import time
+        original=self.saved_settings.get("Plan")
+        if not original or original.lower()==guid.lower():
+            self.finish_review("Skipped")
+            self.status_bar.showMessage("Trial requires a different, readable active plan",6000)
+            return
+
+        def started():
+            self.trial=(original,guid,time()+900)
+            self.trial_timer.start(5000)
+            self.power_plans_widget.refresh_plans()
+            try:
+                self.journal.finish("15-minute trial · restore manually after restart",self.saved_settings)
+            except OSError as error:
+                self.on_error(str(error))
+            self.status_bar.showMessage("Plan trial active · Restore early from Battery studio",15000)
+        self.run_change(lambda:self.optimizer.activate_plan(guid),started)
+
+    def check_trial(self):
+        from time import time
+        if not self.trial or self.busy or self.closing or time()<self.trial[2]:
+            return
+        original,target,_=self.trial
+        self.trial_timer.stop()
+        self.trial=None
+        self.recording_change=True
+        def revert():
+            if self.optimizer.active_plan().lower()!=target.lower():
+                return False
+            if self.optimizer.activate_plan(original):
+                self.saved_settings.clear()
+                return True
+            return False
+        self.run_change(revert,self.power_plans_widget.refresh_plans)
+
     def review_settings(self, targets, details, proceed):
+        if getattr(self, "readonly", False) is True and self.blocked():
+            return
+        if getattr(self, "trial", None) and isinstance(self.trial,tuple):
+            self.status_bar.showMessage("Restore the active trial in Battery studio before another change",6000)
+            return
         from change_review import capture, describe
         if self.busy or self.closing:
             return
@@ -963,12 +1069,20 @@ class BatteryOptimizerMainWindow(QMainWindow):
                 finish()
                 return
             message = describe(before, targets) + "\n" + details
-            message += "\n\nRestore captured settings applies to the last reviewed change in this session. Display policy values may need manual adjustment. Deleted files and terminated work cannot be undone."
+            message += "\n\nRestore covers the most recently reviewed settings, including after restart. A new review replaces that restore point. Deleted files and terminated work cannot be undone."
             answer = QMessageBox.question(self, "Apply these changes?", message,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
             finish()
             if answer == QMessageBox.StandardButton.Yes and not self.closing:
-                self.saved_settings = {k: v for k, v in before.items() if v is not None}
+                snapshot = {k:v for k,v in before.items() if v is not None}
+                try:
+                    self.journal.begin(snapshot, targets)
+                except OSError as err:
+                    self.on_error(str(err))
+                    return
+                self.saved_settings = snapshot
+                self.recording_change = True
+                self.optimizer.brightness_policy = snapshot.get("Display policy")
                 proceed()
 
         def failed(error):
@@ -978,6 +1092,8 @@ class BatteryOptimizerMainWindow(QMainWindow):
         thread_pool.run_async(capture, self.optimizer, targets, on_result=ready, on_error=failed)
 
     def start_optimization(self, options, reviewed=False):
+        if getattr(self, "readonly", False) is True and self.blocked():
+            return
         if self.busy or self.closing or (self.optimization_thread and self.optimization_thread.isRunning()):
             self.status_bar.showMessage("Another operation is running", 3000)
             return
@@ -1013,6 +1129,7 @@ class BatteryOptimizerMainWindow(QMainWindow):
 
         def failed(error):
             self.busy = False
+            self.finish_review("Interrupted")
             self.on_error(error)
             self.dispatch_next()
 
@@ -1088,6 +1205,7 @@ class BatteryOptimizerMainWindow(QMainWindow):
         if self.closing:
             return
         status = results["status"].title()
+        self.finish_review(status)
         self.status_bar.showMessage(f"Optimization: {status}", 5000)
         self.optimization_widget.on_optimization_complete(results)
         self.add_event("optimize", "Optimization", status)
@@ -1109,6 +1227,8 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.status_bar.showMessage("Error occurred", 5000)
     
     def handle_individual_action(self, action):
+        if getattr(self, "readonly", False) is True and self.blocked():
+            return
         """Handle individual optimization action"""
         if action == "restore_settings":
             from change_review import restore
@@ -1117,7 +1237,16 @@ class BatteryOptimizerMainWindow(QMainWindow):
                 return
             message = "\n".join(f"{k}: {v}" for k, v in self.saved_settings.items())
             if QMessageBox.question(self, "Restore captured settings?", message) == QMessageBox.StandardButton.Yes:
-                self.run_change(lambda: restore(self.optimizer, self.saved_settings),
+                if self.busy:
+                    return
+                self.recording_change = True
+                self.optimizer.brightness_policy = None
+                self.trial_timer.stop()
+                self.trial = None
+                def recover():
+                    success = restore(self.optimizer,self.saved_settings)
+                    return success
+                self.run_change(recover,
                                 lambda: self.status_bar.showMessage("Captured settings restored", 5000))
         elif action == "restore_plan":
             self.run_change(self.optimizer.restore_plan,
@@ -1172,6 +1301,8 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.start_optimization({"clear_temp": True})
 
     def manage_startup(self):
+        if getattr(self, "readonly", False) is True and self.blocked():
+            return
         if check_admin_for_feature("Startup management", self):
             def confirm(name, value):
                 return QMessageBox.question(self, "Disable startup item", f"Remove {name} from startup?\n{value}",
@@ -1184,11 +1315,14 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.start_optimization({"kill_background": True})
 
     def run_change(self, action, on_success):
+        if getattr(self, "readonly", False) is True and self.blocked():
+            return
         if self.busy or self.closing:
             self.status_bar.showMessage("Operation already running", 4000)
             return
         self.busy = True
         def done(success):
+            self.finish_review(("Applied" if self.saved_settings else "Restored") if success else "Incomplete")
             if success:
                 on_success()
                 self.dashboard_widget.refresh_hardware()
@@ -1197,9 +1331,14 @@ class BatteryOptimizerMainWindow(QMainWindow):
         def finished():
             self.busy = False
             self.dispatch_next()
-        thread_pool.run_async(action, on_result=done, on_error=self.on_error, on_complete=finished)
+        def failed(message):
+            self.finish_review("Interrupted")
+            self.on_error(message)
+        thread_pool.run_async(action, on_result=done, on_error=failed, on_complete=finished)
 
     def configure_cpu_throttling(self):
+        if getattr(self, "readonly", False) is True and self.blocked():
+            return
         """Configure CPU throttling for power saving"""
         from PyQt6.QtWidgets import QInputDialog
         
@@ -1227,6 +1366,8 @@ class BatteryOptimizerMainWindow(QMainWindow):
         self.review_settings({name: target}, detail, apply)
 
     def apply_profile(self, profile_id):
+        if getattr(self, "readonly", False) is True and self.blocked():
+            return
         profile = self.profile_manager.get_profile(profile_id)
         if not profile:
             self.on_error("Unknown profile")
@@ -1274,6 +1415,9 @@ class BatteryOptimizerMainWindow(QMainWindow):
         task_name, task_data = self.scheduled_queue.pop(0)
         QTimer.singleShot(0, self.dispatch_next)
         kind = task_data["type"]
+        if self.readonly and kind!="battery_check":
+            self.add_event("system","Schedule skipped · monitoring only",task_name)
+            return
         self.add_event("system", "Scheduled task triggered", task_name)
         self.scheduler_widget.load_tasks()
         if kind == "profile":
@@ -1319,9 +1463,15 @@ class BatteryOptimizerMainWindow(QMainWindow):
     def on_settings_changed(self):
         """Handle settings change"""
         logger.info("Settings changed, reloading...")
+        self.updates.configure()
         self.battery_timer.setInterval(config.get("battery", "check_interval") * 1000)
         self.battery_timer.start()
-        self.dashboard_widget.update_timer.setInterval(config.get("ui", "refresh_interval") * 1000)
+        interval = config.get("ui", "refresh_interval")
+        self.dashboard_widget.update_timer.setInterval(interval * 1000)
+        for widget in (self.analytics_charts_widget,self.temperature_widget,self.power_monitor_widget):
+            timer = getattr(widget, "update_timer", None) or getattr(widget, "_update_timer", None)
+            if timer and timer.isActive():
+                timer.setInterval(max(2,interval)*1000)
         self.on_theme_changed(config.get("ui", "theme"))
         self.profile_manager.current_profile = config.get("profiles", "current")
         self.profile_manager.custom_profiles = config.get("profiles", "custom_profiles")
@@ -1373,40 +1523,9 @@ class BatteryOptimizerMainWindow(QMainWindow):
                 QMessageBox.warning(self, "Error", "Failed to export report")
     
     def show_about(self):
-        """Show about dialog"""
-        about_text = f"""
-        <div style='text-align: center;'>
-        <h1>🔋 Smart Battery Optimizer Pro</h1>
-        <h3>Version {VERSION} - PyQt6 Edition</h3>
-        
-        <p>An advanced battery optimization and system monitoring tool for Windows.</p>
-        
-        <h3>✨ Features</h3>
-        <ul style='text-align: left;'>
-            <li>🔋 Real-time battery monitoring and health tracking</li>
-            <li>⚡ Intelligent power optimization</li>
-            <li>📊 Advanced system resource monitoring</li>
-            <li>⚙️ Customizable power profiles</li>
-            <li>📈 Beautiful real-time charts</li>
-            <li>🎨 Modern UI with dark/light themes</li>
-            <li>🔔 Smart notifications</li>
-            <li>⏰ Task scheduling</li>
-        </ul>
-        
-        <p style='margin-top: 20px;'>
-        <b>© 2024 Smart Battery Optimizer Pro</b><br>
-        Built with PyQt6 and Python
-        </p>
-        </div>
-        """
-        
-        msg = QMessageBox(self)
-        msg.setWindowTitle("About")
-        msg.setTextFormat(Qt.TextFormat.RichText)
-        msg.setText(about_text)
-        msg.setIcon(QMessageBox.Icon.Information)
-        msg.exec()
-    
+        QMessageBox.about(self,"About Battery Pro",
+            f"Smart Battery Optimizer Pro · {VERSION}\nWindows battery monitoring, reports and reviewed power settings.\nReadings and preferences are stored in your Windows profile.")
+
     def hideEvent(self, event):
         self._pause_widget_updates()
         super().hideEvent(event)
@@ -1432,6 +1551,9 @@ class BatteryOptimizerMainWindow(QMainWindow):
                 self.show_window()
     
     def closeEvent(self, event):
+        if self.closing:
+            event.accept()
+            return
         """Handle close event"""
         if config.get("ui", "minimize_to_tray", default=True):
             event.ignore()
@@ -1449,37 +1571,60 @@ class BatteryOptimizerMainWindow(QMainWindow):
         """Close application"""
         reply = QMessageBox.question(
             self, "Confirm Exit",
-            "Are you sure you want to exit?",
+            ("A plan trial is active. Exiting stops automatic restore. Reopen Battery studio to restore manually." if self.trial else "Are you sure you want to exit?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         
         if reply == QMessageBox.StandardButton.Yes:
+            if self.busy and not (self.optimization_thread and self.optimization_thread.isRunning()):
+                self.status_bar.showMessage("Finish the current operation before exiting",5000)
+                return
             self.closing = True
+            self.exit_deadline = perf_counter()+8
             self._pause_widget_updates()
+            self.studio.clock.stop()
+            self.battery_timer.stop()
+            self.scheduler.timer.stop()
             if self.optimization_thread and self.optimization_thread.isRunning():
                 self.stop_optimization()
-                self.optimization_thread.wait()
-            if hasattr(self.diagnostics_widget, "worker") and self.diagnostics_widget.worker:
-                self.diagnostics_widget.worker.wait()
-            from PyQt6.QtCore import QThreadPool
-            QThreadPool.globalInstance().waitForDone()
-            self.tray_icon.hide()
-            # Stop timers
-            if hasattr(self, 'battery_timer'):
-                self.battery_timer.stop()
-            
-            # Stop scheduler
-            if hasattr(self, 'scheduler'):
-                self.scheduler.timer.stop()
-            
-            # Close system monitor
-            if self.system_monitor_window:
-                self.system_monitor_window.close()
-            
-            # Exit
-            from PyQt6.QtWidgets import QApplication
-            QApplication.quit()
-    
+            self.flush_exit()
+
+    def flush_exit(self):
+        from PyQt6.QtCore import QThreadPool
+        from PyQt6.QtWidgets import QApplication
+        diagnostic = getattr(self.diagnostics_widget,"worker",None)
+        pending = (self.writer.queue or self.writer.running or
+                   (self.optimization_thread and self.optimization_thread.isRunning()) or
+                   (diagnostic and diagnostic.isRunning()) or
+                   QThreadPool.globalInstance().activeThreadCount())
+        if pending:
+            if perf_counter()<self.exit_deadline:
+                self.status_bar.showMessage("Finishing background work…")
+                QTimer.singleShot(100,self.flush_exit)
+                return
+            if self.writer.failures and self.writer.queue and not self.writer.running:
+                reply=QMessageBox.question(self,"Unsaved readings",
+                    f"Unable to save {len(self.writer.queue)} readings. Exit and discard these unsaved readings?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No)
+                if reply==QMessageBox.StandardButton.Yes and not self.writer.running:
+                    self.writer.retry.stop()
+                    self.writer.queue.clear()
+                    self.flush_exit()
+                    return
+            self.closing=False
+            self.battery_timer.start()
+            if self.scheduler.enabled:
+                self.scheduler.timer.start(15000)
+            self._resume_active_widget(self.stacked_widget.currentIndex())
+            self.show_window()
+            QMessageBox.warning(self,"Exit postponed","Background work is still pending. Check storage and retry after it finishes.")
+            return
+        self.tray_icon.hide()
+        if self.system_monitor_window:
+            self.system_monitor_window.close()
+        QApplication.quit()
+
     def show_system_properties(self):
         """Show system properties dialog"""
         dialog = SystemPropertiesDialog(self)

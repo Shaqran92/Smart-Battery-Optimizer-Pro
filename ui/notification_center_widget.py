@@ -30,18 +30,6 @@ class NotificationItem(QFrame):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(12)
 
-        # Category icon
-        icons = {
-            "low_battery": "🔋", "full_charge": "🔌", "optimization": "⚡",
-            "anomaly": "⚠️", "achievement": "🏆", "info": "ℹ️",
-            "warning": "🟡", "critical": "🔴", "tip": "💡",
-        }
-        icon = QLabel(icons.get(category, "ℹ️"))
-        icon.setFont(QFont("Segoe UI Emoji", 18))
-        icon.setFixedWidth(30)
-        icon.setStyleSheet("background: transparent;")
-        layout.addWidget(icon)
-
         # Content
         text_col = QVBoxLayout()
         text_col.setSpacing(3)
@@ -67,13 +55,10 @@ class NotificationItem(QFrame):
 
         layout.addLayout(text_col, 1)
 
-        # Unread dot
         if not read:
-            dot = QLabel("●")
-            dot.setFont(QFont(Fonts.FAMILY, 10))
-            dot.setStyleSheet(f"color: {Colors.ACCENT}; background: transparent;")
-            dot.setFixedWidth(18)
-            layout.addWidget(dot)
+            state = QLabel("Unread")
+            state.setStyleSheet(f"border: none; color: {Colors.ACCENT}; background: transparent;")
+            layout.addWidget(state)
 
         self.setLayout(layout)
 
@@ -100,7 +85,7 @@ class NotificationCenterWidget(QWidget):
         self.notifications = []
         self.filter_type = "all"
         self.init_ui()
-        self._add_welcome_notifications()
+        self._rebuild_list()
 
     def init_ui(self):
         scroll = QScrollArea()
@@ -114,19 +99,10 @@ class NotificationCenterWidget(QWidget):
         self.main_layout.setContentsMargins(24, 24, 24, 24)
         self.main_layout.setSpacing(14)
 
-        # Header
-        header_row = QHBoxLayout()
-        header = QLabel("Notifications")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        header_row.addWidget(header)
-        header_row.addStretch()
 
         self.unread_label = QLabel("0 unread")
         self.unread_label.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_SM))
         self.unread_label.setStyleSheet(f"color: {Colors.ACCENT}; background: transparent;")
-        header_row.addWidget(self.unread_label)
-        self.main_layout.addLayout(header_row)
 
         # Filter + actions row
         actions_row = QHBoxLayout()
@@ -151,6 +127,7 @@ class NotificationCenterWidget(QWidget):
         actions_row.addWidget(clear_btn)
 
         actions_row.addStretch()
+        actions_row.addWidget(self.unread_label)
         self.main_layout.addLayout(actions_row)
 
         # Notification list container
@@ -173,18 +150,6 @@ class NotificationCenterWidget(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll)
         self.setLayout(outer)
-
-    def _add_welcome_notifications(self):
-        self.add_notification(
-            "Welcome to Smart Battery Optimizer!",
-            "Your AI-powered battery manager is ready. Explore all features from the sidebar.",
-            "info"
-        )
-        self.add_notification(
-            "Pro Tip",
-            "Keep your battery between 20-80% for maximum longevity.",
-            "tip"
-        )
 
     def add_notification(self, title, message, category="info", timestamp=None):
         ts = timestamp or datetime.now().strftime("%Y-%m-%d %H:%M")

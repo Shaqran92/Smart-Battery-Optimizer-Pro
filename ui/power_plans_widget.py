@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 QUICK_PRESETS = [
     {
         "name": "Max Battery",
-        "icon": "🔋",
+        "icon": "",
         "desc": "Switches to the Windows Power Saver plan.",
         "color": Colors.SUCCESS,
         "power_cfg": "a1841308-3541-4fab-bc81-f71556f20b4a",
@@ -28,7 +28,7 @@ QUICK_PRESETS = [
     },
     {
         "name": "Balanced",
-        "icon": "⚖️",
+        "icon": "",
         "desc": "Automatically balances performance with energy consumption.",
         "color": Colors.ACCENT,
         "power_cfg": "381b4222-f694-41f0-9685-ff5bb260df2e",
@@ -36,7 +36,7 @@ QUICK_PRESETS = [
     },
     {
         "name": "Max Performance",
-        "icon": "🚀",
+        "icon": "",
         "desc": "Switches to the Windows High performance plan.",
         "color": Colors.ERROR,
         "power_cfg": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
@@ -44,7 +44,7 @@ QUICK_PRESETS = [
     },
     {
         "name": "Movie Mode (guide)",
-        "icon": "🎬",
+        "icon": "",
         "desc": "For video playback, lower brightness with the Optimize tools.",
         "color": "#8b5cf6",
         "power_cfg": None,
@@ -52,7 +52,7 @@ QUICK_PRESETS = [
     },
     {
         "name": "Gaming Mode",
-        "icon": "🎮",
+        "icon": "",
         "desc": "Requests the Windows high performance plan. Hardware limits still apply.",
         "color": Colors.WARNING,
         "power_cfg": None,
@@ -60,7 +60,7 @@ QUICK_PRESETS = [
     },
     {
         "name": "Sleep Saver",
-        "icon": "😴",
+        "icon": "",
         "desc": "Switches to a matching Windows saver plan when available.",
         "color": Colors.TEXT_MUTED,
         "power_cfg": None,
@@ -98,10 +98,6 @@ class PowerPlanCard(QFrame):
         layout.setSpacing(5)
 
         title_row = QHBoxLayout()
-        icon_lbl = QLabel(plan.get("icon", "⚡"))
-        icon_lbl.setFont(QFont("Segoe UI Emoji", 16))
-        icon_lbl.setStyleSheet("background: transparent; border: none;")
-        icon_lbl.hide()
 
         name = QLabel(plan["name"])
         name.setFont(QFont(Fonts.FAMILY, 12, QFont.Weight.DemiBold))
@@ -110,7 +106,7 @@ class PowerPlanCard(QFrame):
         title_row.addStretch()
 
         if is_active:
-            badge = QLabel("● ACTIVE")
+            badge = QLabel("ACTIVE")
             badge.setFont(QFont(Fonts.FAMILY, 8, QFont.Weight.Bold))
             badge.setStyleSheet(f"color: {color}; background: transparent; border: none;")
             title_row.addWidget(badge)
@@ -153,25 +149,13 @@ class PowerPlansWidget(QWidget):
         self.main_layout.setSpacing(16)
 
         # Header
-        header = QLabel("Power Plans Manager")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        self.main_layout.addWidget(header)
 
-        subtitle = QLabel("Switch between Windows power plans and quick presets")
-        subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
-        subtitle.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; background: transparent;")
-        self.main_layout.addWidget(subtitle)
 
         # Current plan indicator
         self.current_plan_card = ModernCard()
         cp_layout = QHBoxLayout(self.current_plan_card)
         cp_layout.setContentsMargins(20, 16, 20, 16)
 
-        cp_icon = QLabel("⚡")
-        cp_icon.setFont(QFont("Segoe UI Emoji", 22))
-        cp_icon.setStyleSheet("background: transparent;")
-        cp_icon.hide()
 
         cp_info = QVBoxLayout()
         cp_info.setSpacing(2)
@@ -234,8 +218,9 @@ class PowerPlansWidget(QWidget):
             return
         from utils.thread_pool import thread_pool
         self.loading = True
-        self.current_plan_label.setText("Detecting active plan…")
-        self.current_plan_guid.clear()
+        if not self.system_plans:
+            self.current_plan_label.setText("Detecting active plan…")
+            self.current_plan_guid.clear()
         def load():
             return subprocess.run(["powercfg", "/list"], check=True, capture_output=True, text=True,
                                   timeout=5, creationflags=0x08000000).stdout
@@ -243,6 +228,10 @@ class PowerPlansWidget(QWidget):
                               on_complete=lambda: setattr(self, "loading", False))
 
     def show_plans(self, output):
+        if output and output==getattr(self,"last_output",None):
+            return
+        self.last_output=output
+        self.current_plan_guid.clear()
         self.system_plans = []
         self.active_guid = None
         self.current_plan_label.setText("Power plan unavailable")
@@ -264,7 +253,7 @@ class PowerPlansWidget(QWidget):
                 child.widget().deleteLater()
         for plan in self.system_plans:
             card = PowerPlanCard(
-                {"name": plan['name'], "icon": "🖥️", "desc": f"GUID: {plan['guid']}",
+                {"name": plan['name'], "icon": "", "desc": f"GUID: {plan['guid']}",
                  "color": Colors.ACCENT if plan["active"] else Colors.TEXT_MUTED, "impact": ""},
                 is_active=plan["active"]
             )
@@ -273,11 +262,20 @@ class PowerPlansWidget(QWidget):
             button.setAccessibleName("Review switch to " + plan["name"])
             button.clicked.connect(lambda checked, g=plan["guid"]: self._switch_plan(g))
             card.layout().addWidget(button)
+            if not plan["active"]:
+                trial = QPushButton("Try for 15 minutes")
+                trial.clicked.connect(lambda checked,g=plan["guid"]:self._switch_plan(g,True))
+                card.layout().addWidget(trial)
             self.system_plans_layout.addWidget(card)
 
-    def _switch_plan(self, guid):
+    def _switch_plan(self, guid, trial=False):
         window = self.window()
         name = next((p["name"] for p in self.system_plans if p["guid"] == guid), guid)
+        if trial:
+            window.review_settings({"Plan":name},
+                "Try this plan for 15 minutes. While the app is open, the original plan will be restored if the trial plan is still active. After an app restart, restore manually in Battery studio.",
+                lambda:window.start_trial(guid))
+            return
         window.review_settings({"Plan": name}, f"Switch the active Windows plan to {guid}.",
                                lambda: window.run_change(lambda: window.optimizer.activate_plan(guid), self.refresh_plans))
 

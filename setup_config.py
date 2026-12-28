@@ -1,5 +1,5 @@
 """
-Smart Battery Optimizer v4.0 - Installation & Configuration Guide
+Smart Battery Optimizer v5.0 - Installation & Configuration Guide
 
 This guide helps set up the application for both high-end and low-spec machines.
 """
@@ -226,7 +226,7 @@ def setup_configuration():
     Prompts user for preferences
     """
     print("=" * 60)
-    print("Smart Battery Optimizer v4.0 - Initial Setup")
+    print("Smart Battery Optimizer v5.0 - Initial Setup")
     print("=" * 60)
     
     # Detect machine spec
@@ -326,7 +326,7 @@ def performance_tuning_guide():
     """
     guide = """
 ╔════════════════════════════════════════════════════════════════╗
-║          SMART BATTERY OPTIMIZER v4.0                         ║
+║          SMART BATTERY OPTIMIZER v5.0                         ║
 ║          Performance Tuning Guide                             ║
 ╚════════════════════════════════════════════════════════════════╝
 
@@ -485,7 +485,7 @@ if __name__ == "__main__":
             print("\nRecommended configuration:")
             print(json.dumps(config, indent=2))
     else:
-        print("Smart Battery Optimizer v4.0 - Configuration Tools")
+        print("Smart Battery Optimizer v5.0 - Configuration Tools")
         print("\nUsage:")
         print("  python setup_config.py setup   - Initial setup wizard")
         print("  python setup_config.py tune    - Show tuning guide")

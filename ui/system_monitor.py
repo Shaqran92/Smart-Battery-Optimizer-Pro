@@ -165,28 +165,28 @@ class SystemMonitorUI(QMainWindow):
         stats_grid.setSpacing(15)
         
         # CPU
-        self.cpu_card = StatCard("💻", "CPU Usage", "0", "%")
+        self.cpu_card = StatCard("", "CPU Usage", "0", "%")
         self.cpu_card.setMinimumHeight(140)
         stats_grid.addWidget(self.cpu_card)
         
         # RAM
-        self.ram_card = StatCard("🧠", "RAM Usage", "0", "%")
+        self.ram_card = StatCard("", "RAM Usage", "0", "%")
         self.ram_card.setMinimumHeight(140)
         stats_grid.addWidget(self.ram_card)
         
         # Disk
-        self.disk_card = StatCard("💾", "Disk Usage", "0", "%")
+        self.disk_card = StatCard("", "Disk Usage", "0", "%")
         self.disk_card.setMinimumHeight(140)
         stats_grid.addWidget(self.disk_card)
         
         # GPU
         if GPU_AVAILABLE:
-            self.gpu_card = StatCard("🎮", "GPU Usage", "0", "%")
+            self.gpu_card = StatCard("", "GPU Usage", "0", "%")
             self.gpu_card.setMinimumHeight(140)
             stats_grid.addWidget(self.gpu_card)
         
         # Network
-        self.network_card = StatCard("🌐", "Network", "0", "MB/s")
+        self.network_card = StatCard("", "Network", "0", "MB/s")
         self.network_card.setMinimumHeight(140)
         stats_grid.addWidget(self.network_card)
         
@@ -352,7 +352,7 @@ class SystemMonitorUI(QMainWindow):
         layout.addWidget(terminate_btn)
         
         # Details button
-        details_btn = AnimatedButton("ℹ️ Process Details")
+        details_btn = AnimatedButton("Process Details")
         details_btn._color = QColor("#2196F3")
         details_btn._hover_color = QColor("#1976D2")
         details_btn.clicked.connect(self.show_process_details)
@@ -560,6 +560,10 @@ class SystemMonitorUI(QMainWindow):
         return pid_item.data(Qt.ItemDataRole.UserRole) if pid_item else None
     
     def terminate_selected_process(self):
+        from operations import monitoring_only
+        if monitoring_only():
+            self.statusBar().showMessage("Monitoring only · Process termination disabled",5000)
+            return
         """Terminate selected process"""
         pid = self.get_selected_pid()
         if not pid:

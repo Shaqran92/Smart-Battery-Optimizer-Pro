@@ -121,6 +121,18 @@ class DatabaseManager:
                         "ALTER TABLE battery_states ADD COLUMN power_plan TEXT"
                     )
 
+            columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(battery_states)")
+            }
+            if "cpu_load" not in columns:
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                if not any(
+                    row[1] == "cpu_load"
+                    for row in conn.execute("PRAGMA table_info(battery_states)")
+                ):
+                    conn.execute("ALTER TABLE battery_states ADD COLUMN cpu_load REAL")
+
             logger.info(f"Database initialized at {self.db_path}")
 
     @contextmanager

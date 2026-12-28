@@ -10,6 +10,7 @@ from src.domain.interfaces import (
     HealthRepository,
     OptimizationRepository,
 )
+from src.insights import local_time
 
 from .db_manager import DatabaseManager
 
@@ -43,10 +44,10 @@ class SQLiteBatteryRepository(BatteryRepository):
         if not 0 <= percent <= 100:
             raise ValueError("Invalid battery percentage")
         plugged = bool(record["power_plugged"])
-        timestamp = datetime.fromisoformat(record["timestamp"]).isoformat()
+        timestamp = local_time(record["timestamp"]).isoformat()
         writer = connection or self.db
         writer.execute(
-            "INSERT INTO battery_states (percent,is_charging,power_plugged,seconds_left,timestamp,power_plan) VALUES (?,?,?,?,?,?)",
+            "INSERT INTO battery_states (percent,is_charging,power_plugged,seconds_left,timestamp,power_plan,cpu_load) VALUES (?,?,?,?,?,?,?)",
             (
                 percent,
                 plugged and percent < 100,
@@ -54,6 +55,7 @@ class SQLiteBatteryRepository(BatteryRepository):
                 record.get("secsleft"),
                 timestamp,
                 record.get("power_plan"),
+                record.get("cpu_load"),
             ),
         )
 
@@ -66,6 +68,7 @@ class SQLiteBatteryRepository(BatteryRepository):
                 "percent": row["percent"],
                 "power_plugged": bool(row["power_plugged"]),
                 "secsleft": row["seconds_left"],
+                "power_plan": row["power_plan"],
                 "timestamp": row["timestamp"],
             }
             for row in reversed(rows)
@@ -78,7 +81,12 @@ class SQLiteBatteryRepository(BatteryRepository):
             """SELECT substr(timestamp,1,10) AS day, count(*) AS samples,
                       min(percent) AS minimum, max(percent) AS maximum, round(avg(percent),1) AS average
                FROM battery_states WHERE timestamp BETWEEN ? AND ? GROUP BY day ORDER BY day""",
-            ((now - timedelta(days=7)).isoformat(), now.isoformat()),
+            (
+                (now - timedelta(days=6))
+                .replace(hour=0, minute=0, second=0, microsecond=0)
+                .isoformat(),
+                now.isoformat(),
+            ),
         )
         return [dict(row) for row in rows]
 
@@ -89,7 +97,12 @@ class SQLiteBatteryRepository(BatteryRepository):
             """SELECT strftime('%w',timestamp) AS weekday, strftime('%H',timestamp) AS hour,
                       avg(percent) AS average FROM battery_states
                WHERE timestamp BETWEEN ? AND ? GROUP BY weekday, hour""",
-            ((now - timedelta(days=7)).isoformat(), now.isoformat()),
+            (
+                (now - timedelta(days=6))
+                .replace(hour=0, minute=0, second=0, microsecond=0)
+                .isoformat(),
+                now.isoformat(),
+            ),
         )
         return {
             ((int(row["weekday"]) + 6) % 7, int(row["hour"])): round(row["average"])

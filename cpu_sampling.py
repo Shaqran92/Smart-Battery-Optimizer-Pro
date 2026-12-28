@@ -20,9 +20,13 @@ def idle(pid, name):
 
 def snapshot():
     result = {}
-    for proc in psutil.process_iter(
-        ["pid", "name", "create_time", "cpu_times", "memory_info"]
+    for index, proc in enumerate(
+        psutil.process_iter(["pid", "name", "create_time", "cpu_times", "memory_info"])
     ):
+        # Some Windows process queries hold the interpreter for multiple calls.
+        # Yield between small batches so Qt callbacks can run during sampling.
+        if index % 8 == 7:
+            time.sleep(0.001)
         info = proc.info
         times = info["cpu_times"]
         if idle(proc.pid, info["name"]) or not times or info["create_time"] is None:

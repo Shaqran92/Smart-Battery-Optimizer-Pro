@@ -59,7 +59,7 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pip check
       - run: ruff check --select E9,F63,F7,F82 .
-      - run: python -m pytest tests -q --cov=src --cov=ui --cov=optimizer --cov=battery_health --cov=analytics_ml --cov-report=xml
+      - run: python -m pytest tests -q --cov=. --cov-branch --cov-report=xml --cov-report=term --cov-fail-under=45
       - name: Upload coverage
         uses: codecov/codecov-action@v4
         with:
@@ -107,6 +107,17 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$version" setup.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: Verify version and create checksums
+        shell: pwsh
+        run: |
+          $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_EVENT_NAME -eq 'release' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Release tag and build version differ' }
+          $files = @("installer_output/SmartBatteryOptimizer_Setup_v$version.exe", "dist/SmartBatteryOptimizer.exe")
+          $files | ForEach-Object {
+            $item = Get-Item -LiteralPath $_ -ErrorAction Stop
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $item.FullName).Hash)  $($item.Name)"
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -114,6 +125,7 @@ jobs:
           path: |
             dist/SmartBatteryOptimizer.exe
             installer_output/*.exe
+            SHA256SUMS.txt
 
   # ========================
   # Build Docker Image
@@ -159,6 +171,8 @@ jobs:
       - name: Upload to Release
         uses: softprops/action-gh-release@v1
         with:
-          files: dist/**/*.exe
+          files: |
+            dist/**/*.exe
+            dist/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

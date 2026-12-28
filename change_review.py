@@ -78,6 +78,12 @@ def capture(optimizer, targets):
         except Exception:
             log.exception("Could not read %s for preview", name)
             before[name] = None
+    if "Brightness" in targets:
+        try:
+            plan = PLANS.get(targets.get("Plan")) or (PLANS["Power Saver"] if targets.get("Plan") == "Windows Power Saver" else optimizer.active_plan())
+            before["Display policy"] = (plan,*optimizer.power_indices("7516b95f-f776-4464-8c53-06167f40cc99","f1fbfde2-a960-4165-9f88-50667911ce96",plan))
+        except Exception:
+            before["Display policy"] = None
     return before
 
 
@@ -90,6 +96,9 @@ def describe(before, targets):
             current = current[1]
         old = "unknown (cannot restore)" if current is None else f"{current}{suffix}"
         lines.append(f"{key}: {old} → {target}{suffix}")
+    if "Display policy" in before:
+        policy = before["Display policy"]
+        lines.append(f"Display policy · AC {policy[1]}% / battery {policy[2]}%" if policy else "Policy fallback disabled · no snapshot")
     return "\n".join(lines)
 
 
@@ -102,7 +111,9 @@ def restore(optimizer, saved):
     restored = True
     for key, value in list(saved.items()):
         try:
-            if key in DC_SETTINGS:
+            if key == "Display policy":
+                ok = optimizer.set_display_policy(*value)
+            elif key in DC_SETTINGS:
                 scheme, index = value
                 ok = optimizer.set_dc_limit(*DC_SETTINGS[key], index, scheme)
             else:

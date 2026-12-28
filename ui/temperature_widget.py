@@ -217,10 +217,6 @@ class TemperatureWidget(QWidget):
         layout.setSpacing(16)
 
         # Header
-        header = QLabel("Temperature Monitor")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        layout.addWidget(header)
 
         subtitle = QLabel("CPU sensor readings · Temperature alone cannot confirm throttling.")
         subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
@@ -238,6 +234,7 @@ class TemperatureWidget(QWidget):
         self.gauge = TemperatureGauge()
         self.gauge.hide()
         gauge_layout.addWidget(self.gauge, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.gauge_card = gauge_card
         top_row.addWidget(gauge_card)
 
         stats_card = ModernCard()
@@ -289,6 +286,7 @@ class TemperatureWidget(QWidget):
         self.temp_chart = TempHistoryChart()
         self.temp_chart.hide()
         chart_layout.addWidget(self.temp_chart)
+        self.chart_card = chart_card
         layout.addWidget(chart_card)
 
         # Tips card
@@ -321,7 +319,8 @@ class TemperatureWidget(QWidget):
         if not hasattr(self, "update_timer"):
             self.update_timer = QTimer(self)
             self.update_timer.timeout.connect(self._update_data)
-        self.update_timer.start(3000)
+        from config import config
+        self.update_timer.start(max(2,config.get("ui","refresh_interval",default=3))*1000)
         self._update_data()
 
     def stop_updates(self):
@@ -359,6 +358,8 @@ class TemperatureWidget(QWidget):
 
     def show_temperature(self, temp):
         try:
+            self.gauge_card.setVisible(temp is not None)
+            self.chart_card.setVisible(temp is not None)
             self.gauge.setVisible(temp is not None)
             if temp is None:
                 self.temp_stats["current"].setText("N/A")

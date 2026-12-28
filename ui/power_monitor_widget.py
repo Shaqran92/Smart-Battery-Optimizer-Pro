@@ -109,16 +109,6 @@ class ProcessRow(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 6, 12, 6)
         
-        # Category icon
-        cat_icons = {
-            "Browser": "🌐", "IDE": "💻", "Game": "🎮", 
-            "Media": "🎵", "System": "⚙️", "Communication": "💬",
-            "Other": "📄"
-        }
-        icon = QLabel(cat_icons.get(category, "📄"))
-        icon.setFixedWidth(24)
-        icon.setStyleSheet("background: transparent; border: none;")
-        icon.hide()
         
         # Process name
         name_label = QLabel(name[:30])
@@ -207,10 +197,6 @@ class PowerMonitorWidget(QWidget):
         layout.setContentsMargins(20, 20, 20, 20)
         
         # Header
-        header = QLabel("Power Monitor")
-        header.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
-        header.setStyleSheet("color: #00b4d8; background: transparent;")
-        layout.addWidget(header)
         
         # Stats row
         stats_row = QHBoxLayout()

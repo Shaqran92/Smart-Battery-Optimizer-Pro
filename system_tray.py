@@ -65,13 +65,13 @@ class SystemTrayManager(QObject):
         self.profile_actions.clear()
         
         # Battery Status (non-clickable label)
-        self.battery_label = self.tray_menu.addAction(f"🔋 Battery: {self._battery_percent}% - {self._battery_status}")
+        self.battery_label = self.tray_menu.addAction(f"Battery: {self._battery_percent}% - {self._battery_status}")
         self.battery_label.setEnabled(False)
         
         self.tray_menu.addSeparator()
         
         # Power Profiles submenu
-        profiles_menu = self.tray_menu.addMenu("⚡ Power Profiles")
+        profiles_menu = self.tray_menu.addMenu("Power Profiles")
         
         profiles = [
             ("Ultra Power Saver", "ultra"),
@@ -88,10 +88,10 @@ class SystemTrayManager(QObject):
         self.tray_menu.addSeparator()
         
         # Quick Actions
-        analytics_action = self.tray_menu.addAction("📊 View Analytics")
+        analytics_action = self.tray_menu.addAction("View Analytics")
         analytics_action.triggered.connect(self._on_analytics_clicked)
         
-        optimizer_action = self.tray_menu.addAction("⚙️ Optimize Now")
+        optimizer_action = self.tray_menu.addAction("Optimize Now")
         optimizer_action.triggered.connect(self._on_optimize_clicked)
         
         self.tray_menu.addSeparator()
@@ -103,17 +103,17 @@ class SystemTrayManager(QObject):
         self.tray_menu.addSeparator()
         
         # Settings
-        settings_action = self.tray_menu.addAction("⚙️ Settings")
+        settings_action = self.tray_menu.addAction("Settings")
         settings_action.triggered.connect(self._on_settings_clicked)
         
         # About
-        about_action = self.tray_menu.addAction("ℹ️ About")
+        about_action = self.tray_menu.addAction("About")
         about_action.triggered.connect(self._on_about_clicked)
         
         self.tray_menu.addSeparator()
         
         # Exit
-        exit_action = self.tray_menu.addAction("❌ Exit")
+        exit_action = self.tray_menu.addAction("Exit")
         exit_action.triggered.connect(self._on_exit_clicked)
     
     def _on_tray_activated(self, reason):
@@ -129,7 +129,7 @@ class SystemTrayManager(QObject):
         """Handle profile selection from tray menu"""
         self._current_profile = profile_name
         self.profile_changed.emit(profile_name)
-        self._show_notification(f"✓ {profile_name} Profile Activated", 
+        self._show_notification(f"{profile_name} Profile Activated",
                                f"Switched to {profile_name} profile")
     
     def _on_analytics_clicked(self):
@@ -143,7 +143,7 @@ class SystemTrayManager(QObject):
         """Trigger immediate optimization"""
         if hasattr(self.main_window, 'optimize_now'):
             self.main_window.optimize_now()
-        self._show_notification("⚙️ Optimization Started", 
+        self._show_notification("Optimization Started",
                                "System optimization in progress...")
     
     def _on_show_clicked(self):
@@ -161,7 +161,8 @@ class SystemTrayManager(QObject):
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Icon.Information)
         msg.setWindowTitle("About Smart Battery Optimizer Pro")
-        msg.setText("Smart Battery Optimizer Pro v4.0")
+        from src.version import VERSION
+        msg.setText(f"Smart Battery Optimizer Pro v{VERSION}")
         msg.setInformativeText(
             "Advanced battery management for Windows machines\n\n"
             "Features:\n"
@@ -200,7 +201,7 @@ class SystemTrayManager(QObject):
         
         # Update menu label if menu exists
         if self.battery_label:
-            self.battery_label.setText(f"🔋 Battery: {battery_percent}% - {battery_status}")
+            self.battery_label.setText(f"Battery: {battery_percent}% - {battery_status}")
     
     def _create_battery_icon(self, battery_percent):
         """Create a battery icon pixmap with percentage indicator"""

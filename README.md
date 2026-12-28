@@ -7,34 +7,24 @@ Monitor battery health, compare Windows power plans, and see how quickly your la
 [![CI](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Shaqran92/Smart-Battery-Optimizer-Pro)](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/latest)
 
-## Download for Windows
+## Windows downloads · v5.0.0
 
 Choose one executable for 64-bit Windows 10 or 11. Both include Python and Qt.
 
 | Download | When to use it |
 | --- | --- |
-| [Windows installer](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.1/SmartBatteryOptimizer_Setup_v4.1.1.exe) | Install the app with an uninstaller and optional shortcuts. |
-| [Standalone executable](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.1/SmartBatteryOptimizer.exe) | Run the app directly. Settings and history still use your Windows profile. |
-| [SHA256SUMS.txt](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v4.1.1/SHA256SUMS.txt) | Check either download before opening it. |
+| [Windows installer](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v5.0.0/SmartBatteryOptimizer_Setup_v5.0.0.exe) | Install the app with an uninstaller and optional shortcuts. |
+| [Standalone executable](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v5.0.0/SmartBatteryOptimizer.exe) | Run the app directly. Settings and history still use your Windows profile. |
+| [SHA256SUMS.txt](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/download/v5.0.0/SHA256SUMS.txt) | Check either download before opening it. |
 
-**Upgrading from an earlier version?** Exit the app, including its notification area icon. Run the installer or replace the standalone executable. Use the checksum file from the same release as your download.
-
-## What's new in [v4.1.1](https://github.com/Shaqran92/Smart-Battery-Optimizer-Pro/releases/tag/v4.1.1)
-
-- **AI Insights** plots measured battery drain alongside forecasts based only on earlier intervals. The first error measurement appears after five qualifying intervals.
-- **Analytics** shows the latest 10, 30 or 60 samples. Pause the graphs and hover over a point, or focus a graph and use the arrow keys. Gray cells on the seven-day heatmap indicate missing readings.
-- **Monitoring** shows when the battery was sampled and flags stale readings. Press **F5** to refresh. Process CPU percentages use the whole machine as the baseline and exclude idle time.
-- **Optimize** starts with all actions off. Review each target before confirming. Restoring captured settings only covers readable values from the last reviewed change in this session. Deleted files and unsaved work cannot be restored.
-- **Profiles** lets you edit saved preferences. Check **Power Plans** for the active Windows plan. Charge reminders leave charging under hardware control.
-
-See the [desktop verification report](DESKTOP_AUDIT.md) for the tests performed and remaining hardware limitations.
+**Upgrading from an earlier version?** Exit the app, including its notification area icon. Back up `%USERPROFILE%\.battery_optimizer` before the first v5 launch, which updates the history database. Run the installer or replace the standalone executable. Use the checksum file from the same release as your download.
 
 ### Verify your download
 
 Save the executable and `SHA256SUMS.txt` in the same folder. Open PowerShell there and run the following, changing the filename if you chose the standalone app.
 
 ```powershell
-$file = "SmartBatteryOptimizer_Setup_v4.1.1.exe"
+$file = "SmartBatteryOptimizer_Setup_v5.0.0.exe"
 $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
 if ((Get-Content .\SHA256SUMS.txt) -notcontains "$hash  $file") {
     throw "Checksum mismatch. Check the filename and release before continuing."
@@ -42,18 +32,29 @@ if ((Get-Content .\SHA256SUMS.txt) -notcontains "$hash  $file") {
 "Verified $file"
 ```
 
-| Windows v4.1.1 file | SHA-256 |
+| Windows v5.0.0 file | SHA-256 |
 | --- | --- |
-| Installer | `723E423CE5FCDD2CF97B30FC20FA155E8B9F9C15F4A72EF47BE9FFA9CF322CB2` |
-| Standalone | `A4E71D9CBF56B744A18EEA45884D4B37B8213D4399837832E8551582527180F3` |
+| Installer | `5C71D96797C0F1DD8BA24C11FFADC5A04789D12F237ACA87DFCD16F5DDCF7F5A` |
+| Standalone | `FDB6BA31A51FB8BC747F81C45A1E43F4DC88153BB18551FD528DA7E9C6B15EF1` |
 
 The executables are unsigned. Matching checksums confirm file integrity. They do not authenticate a publisher.
+
+## What’s new in 5.0.0
+
+Open **Battery studio** or press **Ctrl+K** to find a page. The new workspace combines discharge sessions, power-plan comparisons, a health passport, settings recovery, live app resource use and storage controls. [See the v5 guide and verification status](docs/version-5.md).
+
+- The 17 pages use text navigation. **F5** requests a fresh battery sample. New profiles refresh live readings every three seconds and sample the battery every 30 seconds. Existing intervals are preserved.
+- The app checks GitHub for stable releases every six hours by default. Use **Help → Check for updates** at any time or turn off background checks in **Settings → General**. Downloading an installer requires confirmation. After SHA256 verification, the app opens its folder for manual installation.
+- Each session needs 15 minutes on one power plan without charging or long gaps. Select 7, 30, 90 or 365 days and export your results as JSON.
+- **Analytics** keeps the sensor timestamp for each battery reading. Pause, zoom with **Ctrl + wheel**, pan with **Shift + wheel** and press **Home** to reset. Export the visible chart data as CSV.
+- **Power Plans** offers a 15-minute trial. Keep the app running for automatic restoration. After an interrupted trial check **Battery studio → Changes** and restore manually.
+- Set `SBOP_MONITOR_ONLY=1` before launch for a monitoring-only session. This setting is an application preference, not an administrative security boundary.
 
 ## Using the app
 
 | Goal | Where to start |
 | --- | --- |
-| Check charge and estimated runtime | Open **Dashboard** with **Ctrl+1**. Windows may need time to calculate an estimate after unplugging. |
+| Check charge and estimated runtime | Open **Overview** with **Ctrl+1**. Windows may need time to calculate an estimate after unplugging. |
 | Check battery wear | Open **Battery Health** with **Ctrl+3**. Capacity and cycle data depend on what your device reports. |
 | Change power settings | Open **Profiles** with **Ctrl+4**. Review the selected actions before applying a profile. |
 | Compare power plans | Open **Reports → Battery trends**. Compare similar workloads and screen brightness. |
@@ -73,7 +74,7 @@ An estimated drain of 12 percentage points per hour means a battery starting at 
 
 The app keeps settings and history under `%USERPROFILE%\.battery_optimizer`. Close the app before backing up this folder. It includes `config.json`, `backups\previous.json` when available, and `battery_data.db`.
 
-For a support request, choose **Reports → Save diagnostics**. The JSON file includes OS, Python and app versions plus the history sample count. Version 4.1.1 also includes aggregate sample timing statistics. Review it before sharing. Missing temperature, brightness or health readings may reflect hardware or driver limitations.
+For a support request, choose **Reports → Save diagnostics**. The JSON file includes OS, Python and app versions plus the history sample count. The file also includes aggregate sample timing statistics. Review it before sharing. Missing temperature, brightness or health readings may reflect hardware or driver limitations.
 
 ## Run from source
 

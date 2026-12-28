@@ -37,7 +37,7 @@ class DashboardWidget(QWidget):
         self.gpu_name = None
         self.hardware_timer = QTimer(self)
         self.hardware_timer.timeout.connect(self.refresh_hardware)
-        self.hardware_timer.start(60000)
+
         self._last_net_io = None
         self._last_net_time = None
         self.init_ui()
@@ -100,10 +100,6 @@ class DashboardWidget(QWidget):
         ai_section = self.create_ai_section()
         main_layout.addWidget(ai_section)
         
-        # Recommendations
-        recommendations = self.create_recommendations()
-        main_layout.addWidget(recommendations)
-        
         main_layout.addStretch()
         content_widget.setLayout(main_layout)
         scroll.setWidget(content_widget)
@@ -113,86 +109,6 @@ class DashboardWidget(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.addWidget(scroll)
         self.setLayout(outer_layout)
-    
-    def create_header(self):
-        """Create aesthetic dashboard header with gradient"""
-        header = QFrame()
-        header.setObjectName("DashboardHeader")
-        header.setStyleSheet("""
-            QFrame {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 rgba(33, 150, 243, 0.12),
-                    stop:0.5 rgba(103, 126, 234, 0.08),
-                    stop:1 rgba(33, 150, 243, 0.12));
-                border-radius: 16px;
-                border: 1px solid rgba(33, 150, 243, 0.15);
-            }
-        """)
-        layout = QHBoxLayout()
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(20)
-        
-        # Left side: Combined Icon and Title
-        title = QLabel("Dashboard")
-        title.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
-        title.setStyleSheet("color: #1565C0;")
-        layout.addWidget(title)
-        
-        # Center: Welcome message with battery quick info
-        welcome_widget = QFrame()
-        welcome_widget.setStyleSheet("""
-            QFrame {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 rgba(76, 175, 80, 0.1),
-                    stop:1 rgba(33, 150, 243, 0.1));
-                border-radius: 12px;
-                border: 1px solid rgba(76, 175, 80, 0.2);
-            }
-        """)
-        welcome_layout = QHBoxLayout(welcome_widget)
-        welcome_layout.setContentsMargins(16, 8, 16, 8)
-        welcome_layout.setSpacing(12)
-        
-        # Battery icon
-        self.header_battery_icon = QLabel("🔋")
-        self.header_battery_icon.setFont(QFont("Segoe UI", 18))
-        self.header_battery_icon.hide()
-        
-        # Welcome text with battery info
-        self.welcome_label = QLabel("Smart Battery Optimizer")
-        self.welcome_label.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
-        self.welcome_label.setStyleSheet("color: #1565C0; background: transparent;")
-        welcome_layout.addWidget(self.welcome_label)
-        
-        # Battery percentage pill
-        self.header_battery_percent = QLabel("---%")
-        self.header_battery_percent.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
-        self.header_battery_percent.setStyleSheet("""
-            background: rgba(33, 150, 243, 0.2);
-            color: #1565C0;
-            padding: 4px 10px;
-            border-radius: 10px;
-        """)
-        welcome_layout.addWidget(self.header_battery_percent)
-        
-        layout.addWidget(welcome_widget)
-        layout.addStretch()
-        
-        # Right side: Status indicator with icon
-        status_widget = QFrame()
-        status_widget.setStyleSheet("background: rgba(76, 175, 80, 0.15); border-radius: 8px;")
-        status_layout = QHBoxLayout(status_widget)
-        status_layout.setContentsMargins(10, 6, 10, 6)
-        
-        self.status_label = QLabel("Online")
-        self.status_label.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
-        self.status_label.setStyleSheet("color: #2E7D32; background: transparent;")
-        status_layout.addWidget(self.status_label)
-        
-        layout.addWidget(status_widget)
-        
-        header.setLayout(layout)
-        return header
     
     def create_battery_section(self):
         """Create battery status section with improved alignment"""
@@ -216,11 +132,6 @@ class DashboardWidget(QWidget):
         header_layout.setSpacing(12)
         
         # Icon container (left aligned)
-        self.battery_icon = QLabel("🔋")
-        self.battery_icon.setFont(QFont("Segoe UI Emoji", 36))
-        self.battery_icon.setFixedWidth(50)
-        self.battery_icon.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.battery_icon.hide()
         
         # Status info (title on top, status below)
         status_info = QVBoxLayout()
@@ -248,15 +159,10 @@ class DashboardWidget(QWidget):
         info_layout.addWidget(separator)
         
         # Info rows with consistent icon alignment
-        def create_info_row(icon_text, label_text):
+        def create_info_row(label_text):
             row = QHBoxLayout()
             row.setSpacing(12)
             
-            icon = QLabel(icon_text)
-            icon.setFont(QFont("Segoe UI Emoji", 18))
-            icon.setFixedWidth(30)
-            icon.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-            icon.hide()
             
             label = QLabel(label_text)
             label.setFont(QFont("Segoe UI", 11))
@@ -268,11 +174,11 @@ class DashboardWidget(QWidget):
             return row, label
         
         # Time remaining row
-        time_row, self.time_remaining = create_info_row("⏱️", "Estimated: Calculating...")
+        time_row, self.time_remaining = create_info_row("Estimated: Calculating...")
         info_layout.addLayout(time_row)
         
         # Health row
-        health_row, self.battery_health_label = create_info_row("❤️", "Health unavailable")
+        health_row, self.battery_health_label = create_info_row("Health unavailable")
         info_layout.addLayout(health_row)
         
         # Recommendation card
@@ -282,11 +188,6 @@ class DashboardWidget(QWidget):
         rec_layout.setContentsMargins(15, 12, 15, 12)
         rec_layout.setSpacing(12)
         
-        rec_icon = QLabel("💡")
-        rec_icon.setFont(QFont("Segoe UI Emoji", 18))
-        rec_icon.setFixedWidth(30)
-        rec_icon.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        rec_icon.hide()
         
         rec_content = QVBoxLayout()
         rec_content.setSpacing(2)
@@ -325,47 +226,47 @@ class DashboardWidget(QWidget):
         grid.setSpacing(15)
         
         # CPU Card
-        self.cpu_card = StatCard("🖥️", "CPU Usage", "0", "%")
+        self.cpu_card = StatCard("", "CPU Usage", "0", "%")
         grid.addWidget(self.cpu_card, 0, 0)
         
         # RAM Card
-        self.ram_card = StatCard("🧠", "RAM Usage", "0", "%")
+        self.ram_card = StatCard("", "RAM Usage", "0", "%")
         grid.addWidget(self.ram_card, 0, 1)
         
         # Disk Card
-        self.disk_card = StatCard("💾", "Disk Usage", "0", "%")
+        self.disk_card = StatCard("", "Disk Usage", "0", "%")
         grid.addWidget(self.disk_card, 0, 2)
         
         # Processes Card
-        self.processes_card = StatCard("⚙️", "Active Processes", "0", "running")
+        self.processes_card = StatCard("", "Active Processes", "0", "running")
         grid.addWidget(self.processes_card, 0, 3)
         
         # Temperature Card (if available)
-        self.temp_card = StatCard("🌡️", "CPU Temp", "N/A", "")
+        self.temp_card = StatCard("", "CPU Temp", "N/A", "")
         grid.addWidget(self.temp_card, 1, 0)
         
         # Network Card
-        self.network_card = StatCard("🌐", "Network", "0", "MB/s")
+        self.network_card = StatCard("", "Network", "0", "MB/s")
         grid.addWidget(self.network_card, 1, 1)
         
         # Uptime Card
-        self.uptime_card = StatCard("⏰", "Uptime", "0", "hours")
+        self.uptime_card = StatCard("", "Uptime", "0", "hours")
         grid.addWidget(self.uptime_card, 1, 2)
         
         # Power Plan Card
-        self.power_card = StatCard("⚡", "Windows plan", "Reading…", "")
+        self.power_card = StatCard("", "Windows plan", "Reading…", "")
         grid.addWidget(self.power_card, 1, 3)
         
         # GPU Card (row 2)
-        self.gpu_card = StatCard("🎮", "GPU", "N/A", "")
+        self.gpu_card = StatCard("", "GPU", "N/A", "")
         grid.addWidget(self.gpu_card, 2, 0)
         
         # GPU Memory Card
-        self.gpu_mem_card = StatCard("📊", "GPU Memory", "N/A", "")
+        self.gpu_mem_card = StatCard("", "GPU Memory", "N/A", "")
         grid.addWidget(self.gpu_mem_card, 2, 1)
         
         # GPU Temp Card
-        self.gpu_temp_card = StatCard("🔥", "GPU Temp", "N/A", "")
+        self.gpu_temp_card = StatCard("", "GPU Temp", "N/A", "")
         grid.addWidget(self.gpu_temp_card, 2, 2)
         
         return grid
@@ -514,38 +415,6 @@ class DashboardWidget(QWidget):
         if hasattr(self, 'ml_time_label'):
             self.ml_time_label.setText(f"ML Predicted: {time_str}")
     
-    def create_recommendations(self):
-        """Create recommendations section"""
-        card = ModernCard()
-        card.setObjectName("TipsCard")
-        layout = QVBoxLayout()
-        layout.setContentsMargins(25, 25, 25, 25)
-        layout.setSpacing(15)
-        
-        # Title
-        title = QLabel("Power Saving Tips")
-        title.setFont(QFont("Segoe UI", 14, QFont.Weight.Bold))
-        title.setStyleSheet("color: #00b4d8; background: transparent;")
-        layout.addWidget(title)
-        
-        # Tips
-        tips = [
-            "Reduce screen brightness when not needed",
-            "Lower system volume to save power",
-            "Unplug charger when battery is full (80-100%)",
-            "Close unused applications running in background",
-            "Use 'Power Saver' profile on battery"
-        ]
-        
-        for tip in tips:
-            tip_label = QLabel(tip)
-            tip_label.setFont(QFont("Segoe UI", 10))
-            tip_label.setStyleSheet("color: #94a3b8; background: transparent;")
-            layout.addWidget(tip_label)
-        
-        card.setLayout(layout)
-        return card
-    
     def start_updates(self):
         """Start periodic updates"""
         self.update_timer = QTimer()
@@ -569,11 +438,9 @@ class DashboardWidget(QWidget):
                 
                 if is_charging:
                     self.charging_status.setText(f"Plugged in ({percent}%)")
-                    self.battery_icon.setText("🔌")
                     self.battery_circle.color = QColor("#4CAF50")
                 else:
                     self.charging_status.setText(f"On Battery ({percent}%)")
-                    self.battery_icon.setText("🔋")
                     if percent > 50:
                         self.battery_circle.color = QColor("#00b4d8")  # Intel cyan
                     elif percent > 20:
@@ -606,7 +473,7 @@ class DashboardWidget(QWidget):
                 elif not is_charging and percent > 50:
                     self.recommendation_text.setText("Battery level healthy. Optimal for normal use.")
                 elif is_charging:
-                    self.recommendation_text.setText(f"Charging... Current level: {percent}%")
+                    self.recommendation_text.setText("On AC power. Review charge reminders in Settings.")
                 else:
                     self.recommendation_text.setText("Consider reducing brightness to extend battery life.")
             
@@ -727,8 +594,11 @@ class DashboardWidget(QWidget):
         self.power_card.setValue(scheme.split("(")[-1].rstrip(")") or "N/A", "")
         self.temp_card.setValue(f"{temperature:.1f}" if temperature is not None else "N/A",
                                 "°C" if temperature is not None else "")
-        if not GPU_AVAILABLE:
-            self.gpu_card.setValue(self.gpu_name[:22], "")
+        self.gpu_card.setVisible(bool(self.gpu_sample or (self.gpu_name and self.gpu_name != "N/A")))
+        self.gpu_mem_card.setVisible(bool(self.gpu_sample))
+        self.gpu_temp_card.setVisible(bool(self.gpu_sample))
+        if not self.gpu_sample:
+            self.gpu_card.setValue((self.gpu_name or "")[:22], "")
             self.gpu_mem_card.setValue("N/A", "")
             self.gpu_temp_card.setValue("N/A", "")
 

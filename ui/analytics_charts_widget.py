@@ -40,17 +40,25 @@ class LineChart(QWidget):
         self.title, self.color, self.rates = title, color, rates
         self.data, self.labels, self.forecasts = [], [], []
         self.cursor = None
+        self.source = ([], [], [])
+        self.offset = 0
+        self.setToolTip("Ctrl + wheel to zoom · Shift + wheel to pan · Home to reset")
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(title)
-        self.setMinimumSize(290, 190)
+        self.setMinimumSize(245, 190)
         if rates:
             self.setFixedHeight(200)
 
     def set_data(self, data, labels=None, forecasts=None):
-        self.data = list(data)
-        self.labels = list(labels or [])
-        self.forecasts = list(forecasts or [])
+        self.source = list(data), list(labels or []), list(forecasts or [])
+        self.windowed(0, len(data))
+
+    def windowed(self, start, size):
+        self.offset = max(0, min(start, len(self.source[0]) - size))
+        self.data, self.labels, self.forecasts = [
+            items[self.offset : self.offset + size] for items in self.source
+        ]
         self.cursor = None
         self.setAccessibleDescription(
             " | ".join(self.describe(i) for i in range(len(self.data))) or "No data"
@@ -60,6 +68,8 @@ class LineChart(QWidget):
     def describe(self, i):
         label = self.labels[i] if i < len(self.labels) else str(i + 1)
         value = self.data[i]
+        if value is None:
+            return f"{label}   No reading"
         unit = " pts/h" if self.rates else "%"
         detail = f"{label}   {value:.1f}{unit}"
         if i < len(self.forecasts) and self.forecasts[i] is not None:
@@ -76,7 +86,26 @@ class LineChart(QWidget):
         self.cursor = None
         self.update()
 
+    def wheelEvent(self, event):
+        mods = event.modifiers()
+        direction = 1 if event.angleDelta().y() > 0 else -1
+        n = len(self.data)
+        total = len(self.source[0])
+        if total and mods & Qt.KeyboardModifier.ControlModifier:
+            size = min(total, max(3, round(n * (0.65 if direction > 0 else 1.5))))
+            center = self.cursor if self.cursor is not None else n // 2
+            self.windowed(self.offset + center - size // 2, size)
+        elif total and mods & Qt.KeyboardModifier.ShiftModifier:
+            self.windowed(self.offset - direction * max(1, n // 4), n)
+        else:
+            event.ignore()
+            return
+        event.accept()
+
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Home:
+            self.windowed(0, len(self.source[0]))
+            return
         if self.data and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
             i = len(self.data) - 1 if self.cursor is None else self.cursor
             self.cursor = min(
@@ -133,11 +162,18 @@ class LineChart(QWidget):
                 bottom - (bottom - top) * value / maximum,
             )
 
-        points = [point(j, v) for j, v in enumerate(self.data)]
+        points = [point(j, v if v is not None else 0) for j, v in enumerate(self.data)]
         if len(points) > 1:
-            path = QPainterPath(points[0])
-            for pos in points[1:]:
-                path.lineTo(pos)
+            path = QPainterPath()
+            for j, pos in enumerate(points):
+                if self.data[j] is None:
+                    continue
+                if j == 0 or self.data[j - 1] is None:
+                    path.moveTo(pos)
+                else:
+                    path.lineTo(pos)
+                painter.setPen(QPen(QColor(self.color), 2))
+                painter.drawEllipse(pos, 1, 1)
             area = QPainterPath(path)
             area.lineTo(right, bottom)
             area.lineTo(left, bottom)
@@ -147,7 +183,8 @@ class LineChart(QWidget):
             gradient.setColorAt(0, shade)
             shade.setAlpha(5)
             gradient.setColorAt(1, shade)
-            painter.fillPath(area, QBrush(gradient))
+            if None not in self.data:
+                painter.fillPath(area, QBrush(gradient))
             painter.setPen(QPen(QColor(self.color), 2))
             painter.drawPath(path)
         previous = None
@@ -165,7 +202,8 @@ class LineChart(QWidget):
         painter.drawLine(points[i], QPointF(points[i].x(), bottom))
         painter.setBrush(QColor(self.color))
         painter.setPen(QColor("#ffffff"))
-        painter.drawEllipse(points[i], 4, 4)
+        if self.data[i] is not None:
+            painter.drawEllipse(points[i], 4, 4)
         painter.setPen(QColor(Colors.TEXT_MUTED))
         if self.labels:
             for j in sorted({0, (len(points) - 1) // 2, len(points) - 1}):
@@ -184,7 +222,7 @@ class BarChart(QWidget):
         self.title, self.color = title, color
         self.data, self.bar_labels = [], []
         self.setAccessibleName(title)
-        self.setMinimumSize(290, 220)
+        self.setMinimumSize(230, 220)
 
     def set_data(self, data, labels):
         self.data, self.bar_labels = list(data), list(labels)
@@ -299,6 +337,8 @@ class AnalyticsChartsWidget(QWidget):
         self.cpu_history = deque(maxlen=60)
         self.mem_history = deque(maxlen=60)
         self.bat_history = deque(maxlen=60)
+        self.bat_times = deque(maxlen=60)
+        self.last_battery = None
         self.time_labels = deque(maxlen=60)
         self.init_ui()
 
@@ -315,14 +355,11 @@ class AnalyticsChartsWidget(QWidget):
         layout.setSpacing(16)
 
         # Header
-        header = QLabel("Analytics Dashboard")
-        header.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_3XL, QFont.Weight.Bold))
-        header.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent;")
-        layout.addWidget(header)
 
         subtitle = QLabel(
-            "Live samples · every 3 seconds while open · hover or use ← → to inspect values"
+            "Battery uses sensor timestamps. Pause to zoom with Ctrl + wheel or pan with Shift + wheel."
         )
+        subtitle.setWordWrap(True)
         subtitle.setFont(QFont(Fonts.FAMILY, Fonts.SIZE_MD))
         subtitle.setStyleSheet(
             f"color: {Colors.TEXT_SECONDARY}; background: transparent;"
@@ -342,6 +379,9 @@ class AnalyticsChartsWidget(QWidget):
         self.pause.setCheckable(True)
         self.pause.toggled.connect(self.toggle_pause)
         controls.addWidget(self.pause)
+        export = QPushButton("Save CSV")
+        export.clicked.connect(self.export_samples)
+        controls.addWidget(export)
         controls.addStretch()
         self.last_sample = QLabel("Waiting for data")
         controls.addWidget(self.last_sample)
@@ -405,6 +445,7 @@ class AnalyticsChartsWidget(QWidget):
         )
         self.samples.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.samples.setMinimumHeight(160)
+        self.samples.setColumnWidth(3, 180)
         layout.addWidget(self.samples)
         self.heatmap.set_data({})
         layout.addStretch()
@@ -416,6 +457,47 @@ class AnalyticsChartsWidget(QWidget):
         outer.addWidget(scroll)
         self.setLayout(outer)
 
+    def record_battery(self, info):
+        now = datetime.fromisoformat(info["timestamp"]) if info else datetime.now()
+        if self.last_battery == now or (
+            not info and (not self.bat_history or self.bat_history[-1] is None)
+        ):
+            return
+        if (
+            info
+            and self.last_battery
+            and (now - self.last_battery).total_seconds() > 600
+            and self.bat_history
+            and self.bat_history[-1] is not None
+        ):
+            self.bat_history.append(None)
+            self.bat_times.append("Gap")
+        self.last_battery = now
+        self.bat_times.append(now.strftime("%H:%M:%S"))
+        self.bat_history.append(info["percent"] if info else None)
+        if not self.pause.isChecked():
+            self.redraw()
+
+    def export_samples(self):
+        from PyQt6.QtWidgets import QFileDialog, QMessageBox
+        import io, csv
+        from operations import atomic_text
+
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Chart data", "samples.csv", "CSV (*.csv)"
+        )
+        if not name:
+            return
+        buf = io.StringIO(newline="")
+        out = csv.writer(buf)
+        out.writerow(["series", "local_time", "percent"])
+        for chart in (self.cpu_chart, self.mem_chart, self.bat_chart):
+            out.writerows((chart.title, t, v) for t, v in zip(chart.labels, chart.data))
+        try:
+            atomic_text(name, buf.getvalue(), "utf-8-sig")
+        except OSError as error:
+            QMessageBox.warning(self, "Export failed", str(error))
+
     def redraw(self):
         count = self.range_selector.currentData()
         for chart, series in (
@@ -425,7 +507,14 @@ class AnalyticsChartsWidget(QWidget):
         ):
             values = list(series)[-count:]
             chart.set_data(
-                values, list(self.time_labels)[-len(values) :] if values else []
+                values,
+                (
+                    list(
+                        self.bat_times if chart is self.bat_chart else self.time_labels
+                    )[-len(values) :]
+                    if values
+                    else []
+                ),
             )
 
     def toggle_pause(self, paused):
@@ -441,7 +530,8 @@ class AnalyticsChartsWidget(QWidget):
         if not hasattr(self, "update_timer"):
             self.update_timer = QTimer(self)
             self.update_timer.timeout.connect(self._collect_data)
-        self.update_timer.start(3000)
+        from config import config
+        self.update_timer.start(max(2,config.get("ui","refresh_interval",default=3))*1000)
         self._collect_data()
 
     def stop_updates(self):
@@ -457,12 +547,9 @@ class AnalyticsChartsWidget(QWidget):
             self.cpu_history.append(cpu)
             self.mem_history.append(mem)
 
-            percent = getattr(self, "battery_percent", None)
+            percent = self.bat_history[-1] if self.bat_history else None
             if percent is not None:
-                self.bat_history.append(percent)
-            self.bat_chart.setVisible(True)
-            if percent is None:
-                self.bat_history.clear()
+                percent = f"{percent}% at {self.bat_times[-1]}"
 
             from PyQt6.QtWidgets import QTableWidgetItem
 
@@ -487,11 +574,18 @@ class AnalyticsChartsWidget(QWidget):
                 from ui.power_monitor_widget import PowerMonitorWidget
 
                 self.pending = True
-                thread_pool.run_async(
-                    PowerMonitorWidget.read_processes,
-                    on_result=self.show_processes,
-                    on_complete=lambda: setattr(self, "pending", False),
-                )
+
+                def read_after_paint():
+                    if not self.isVisible() or self.pause.isChecked():
+                        self.pending = False
+                        return
+                    thread_pool.run_async(
+                        PowerMonitorWidget.read_processes,
+                        on_result=self.show_processes,
+                        on_complete=lambda: setattr(self, "pending", False),
+                    )
+
+                QTimer.singleShot(120, read_after_paint)
         except Exception as e:
             logger.error(f"Analytics data collection error: {e}")
 
